@@ -28,6 +28,8 @@ public:
 	afx_msg void OnFileRefresh(void);
 	afx_msg void OnFileRun(void);
 	afx_msg void OnFileDelete(void);
+	afx_msg void OnFileHardDelete(void);
+	afx_msg void OnEditDeselect(void);
 	afx_msg void OnZoomFull(void);
 	afx_msg void OnZoomIn(void);
 	afx_msg void OnZoomOut(void);
@@ -62,6 +64,10 @@ public:
 	// Saves settings to the resolved configuration source, unless we are
 	// running in Emergency Mode (which never writes configuration).
 	void SaveSettings(void);
+
+	// Deletes (hard: permanently, else to the Recycle Bin) the view's
+	// current selection and prunes it from the in-memory tree.
+	void DeleteSelection(BOOL hard);
 
 	CFrameWnd *m_mainframe;
 	CFreeDoc *m_document;

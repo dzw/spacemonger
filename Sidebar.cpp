@@ -554,29 +554,51 @@ void CSidebar::ScanPath(const wchar_t *path)
 
 // Matches the Select Drive dialog: a click only selects the drive, and a
 // double-click opens it (CDriveDialog::OnDriveDblClk -> OnFileOpen).
+// Same item-data discipline as the Select Drive dialog: the item's lParam
+// stores the drive letter index, validated before use.
+static int GetDriveIndex(CListCtrl *list, int item)
+{
+	const DWORD_PTR driveIndex = list->GetItemData(item);
+	if (driveIndex > static_cast<DWORD_PTR>('Z' - 'A')) {
+		ASSERT(FALSE);
+		return -1;
+	}
+	return static_cast<int>(driveIndex);
+}
+
+// Mirrors CDriveDialog::OnDriveDblClk: exactly one selected drive, resolved
+// through GetDriveIndex, then scanned.
 void CSidebar::OnDrivesDblClk(NMHDR *hdr, LRESULT *result)
 {
-	LPNMITEMACTIVATE click = (LPNMITEMACTIVATE)hdr;
-	wchar_t root[8];
+	if (m_drivesList.GetSelectedCount() != 1) return;
 
-	if (click->iItem < 0) return;
-	swprintf(root, 8, L"%c:\\", (wchar_t)(L'A' + (int)click->lParam));
+	int i, max = m_drivesList.GetItemCount();
+	for (i = 0; i < max; i++) {
+		if (m_drivesList.GetItemState(i, LVIS_SELECTED)) {
+			int drive = GetDriveIndex(&m_drivesList, i);
+			if (drive < 0) { *result = 0; return; }
 
-	// The drive list was built at startup (and on device changes): a drive
-	// can still be unplugged / disconnected / not-ready at double-click
-	// time.  Probe it first; on failure refresh the list so the dead entry
-	// goes away, and tell the user which drive it was.
-	if (GetFileAttributesW(root) == INVALID_FILE_ATTRIBUTES) {
-		RefreshDrives();
-		CString message;
-		message.Format(CurLang->drive_not_ready_format,
-			(wchar_t)(L'A' + (int)click->lParam));
-		AfxMessageBox(message, MB_OK | MB_ICONEXCLAMATION);
-		*result = 0;
-		return;
+			wchar_t root[8];
+			swprintf(root, 8, L"%c:\\", (wchar_t)(L'A' + drive));
+
+			// The drive list was built at startup (and on device changes): a
+			// drive can still be unplugged / disconnected / not-ready at
+			// double-click time.  Probe it first; on failure refresh the list
+			// so the dead entry goes away, and tell the user which drive it
+			// was.
+			if (GetFileAttributesW(root) == INVALID_FILE_ATTRIBUTES) {
+				RefreshDrives();
+				CString message;
+				message.Format(CurLang->drive_not_ready_format,
+					(wchar_t)(L'A' + drive));
+				AfxMessageBox(message, MB_OK | MB_ICONEXCLAMATION);
+				*result = 0;
+				return;
+			}
+
+			ScanPath(root);
+		}
 	}
-
-	ScanPath(root);
 	*result = 0;
 }
 

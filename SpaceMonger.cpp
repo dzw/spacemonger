@@ -34,6 +34,8 @@ BEGIN_MESSAGE_MAP(CSpaceMonger, CWinApp)
 	ON_COMMAND(ID_FILE_REFRESH, OnFileRefresh)
 	ON_COMMAND(ID_FILE_RUN, OnFileRun)
 	ON_COMMAND(ID_FILE_DELETE, OnFileDelete)
+	ON_COMMAND(ID_FILE_HARDDELETE, OnFileHardDelete)
+	ON_COMMAND(ID_EDIT_DESELECT, OnEditDeselect)
 	ON_COMMAND(ID_FILE_PROPERTIES, OnFileProperties)
 	ON_COMMAND(ID_FILE_MAPDRIVE, OnMapDrive)
 	ON_COMMAND(ID_FILE_DISCONNECTDRIVE, OnDisconnectDrive)
@@ -232,6 +234,17 @@ int CSpaceMonger::ExitInstance()
 BOOL CSpaceMonger::PreTranslateMessage(MSG *pMsg)
 {
 	// No menu bar exists, so the accelerator table is translated manually.
+	// Skip it while an edit box or combo box has focus (e.g. the tip-delay
+	// fields in the settings dialog), so typed characters are not stolen
+	// by single-key accelerators.
+	HWND focus = ::GetFocus();
+	if (focus != NULL) {
+		wchar_t classname[32];
+		if (::GetClassNameW(focus, classname, 32) > 0
+			&& (lstrcmpiW(classname, L"Edit") == 0
+				|| lstrcmpiW(classname, L"ComboBox") == 0))
+			return CWinApp::PreTranslateMessage(pMsg);
+	}
 	if (m_hAccelTable != NULL && m_pMainWnd != NULL
 		&& pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST
 		&& ::TranslateAccelerator(m_pMainWnd->m_hWnd, m_hAccelTable, pMsg))
@@ -815,7 +828,7 @@ void CSpaceMonger::OnFileRun(void)
 		AfxMessageBox(L"Windows failed to open file.");
 }
 
-static HRESULT DeleteShellItem(const std::wstring& path, HWND owner)
+static HRESULT DeleteShellItem(const std::wstring& path, HWND owner, BOOL hard)
 {
 	HRESULT initResult = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
 	char uninitialize = initResult == S_OK || initResult == S_FALSE;
@@ -837,9 +850,13 @@ static HRESULT DeleteShellItem(const std::wstring& path, HWND owner)
 			IID_PPV_ARGS(&operation));
 	if (SUCCEEDED(result))
 		result = operation->SetOwnerWindow(owner);
-	if (SUCCEEDED(result))
-		result = operation->SetOperationFlags(
-			FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE);
+	if (SUCCEEDED(result)) {
+		if (hard)
+			result = operation->SetOperationFlags(FOF_SILENT | FOF_NOCONFIRMATION);
+		else
+			result = operation->SetOperationFlags(
+				FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE);
+	}
 	if (SUCCEEDED(result))
 		result = operation->DeleteItem(item, NULL);
 	if (SUCCEEDED(result))
@@ -860,7 +877,7 @@ static HRESULT DeleteShellItem(const std::wstring& path, HWND owner)
 	return result;
 }
 
-void CSpaceMonger::OnFileDelete(void)
+void CSpaceMonger::DeleteSelection(BOOL hard)
 {
 	CFolderView *fv = (CFolderView *)m_view;
 	CFolderTree *ft = (CFolderTree *)m_document;
@@ -874,7 +891,7 @@ void CSpaceMonger::OnFileDelete(void)
 		isfolder = 1;
 	else isfolder = 0;
 
-	if (FAILED(DeleteShellItem(title, m_mainframe->m_hWnd))) {
+	if (FAILED(DeleteShellItem(title, m_mainframe->m_hWnd, hard))) {
 		AfxMessageBox(L"Windows failed to delete file.");
 		return;
 	}
@@ -893,6 +910,7 @@ void CSpaceMonger::OnFileDelete(void)
 		folder = folder->parent;
 	}
 	fv->selected->source->sizes[fv->selected->index] = 0;
+	fv->selected = NULL;
 
 	if (m_settings.auto_rescan)
 		OnFileRefresh();
@@ -900,19 +918,43 @@ void CSpaceMonger::OnFileDelete(void)
 		fv->OnUpdate(m_document);
 }
 
+void CSpaceMonger::OnFileDelete(void)
+{
+	DeleteSelection(FALSE);
+}
+
+void CSpaceMonger::OnFileHardDelete(void)
+{
+	DeleteSelection(TRUE);
+}
+
+void CSpaceMonger::OnEditDeselect(void)
+{
+	CFolderView *fv = (CFolderView *)m_view;
+	if (fv == NULL || ScanActive() || fv->selected == NULL) return;
+	fv->selected = NULL;
+	fv->OnUpdate(m_document);
+}
+
 void CSpaceMonger::OnZoomIn(void)
 {
-	((CFolderView *)m_view)->ZoomIn(((CFolderView *)m_view)->selected);
+	CFolderView *fv = (CFolderView *)m_view;
+	if (fv == NULL || ScanActive()) return;
+	fv->ZoomIn(fv->selected);
 }
 
 void CSpaceMonger::OnZoomOut(void)
 {
-	((CFolderView *)m_view)->ZoomOut();
+	CFolderView *fv = (CFolderView *)m_view;
+	if (fv == NULL || ScanActive()) return;
+	fv->ZoomOut();
 }
 
 void CSpaceMonger::OnZoomFull(void)
 {
-	((CFolderView *)m_view)->ZoomFull();
+	CFolderView *fv = (CFolderView *)m_view;
+	if (fv == NULL || ScanActive()) return;
+	fv->ZoomFull();
 }
 
 void CSpaceMonger::OnShowFree(void)

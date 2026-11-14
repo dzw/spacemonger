@@ -660,6 +660,9 @@ void CFolderView::OnRButtonUp(UINT flags, CPoint point)
 	::AddMenuEntry(menu, ID_FILE_DELETE, CurLang->del, 0,
 		scanActive
 		|| !SM_CanDeleteSelection(app->m_settings.disable_delete, cur != NULL), 0);
+	::AddMenuEntry(menu, ID_FILE_HARDDELETE, CurLang->deleteperm, 0,
+		scanActive
+		|| !SM_CanDeleteSelection(app->m_settings.disable_delete, cur != NULL), 0);
 	::AddMenuEntry(menu);
 	::AddMenuEntry(menu, ID_FILE_SCANFOLDER, CurLang->scanfolder, 0,
 		noTarget || scanActive || !isFolder, 0);
