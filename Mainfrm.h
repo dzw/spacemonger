@@ -12,6 +12,8 @@
 #pragma pop_macro("bool")
 #endif
 #include "ScanNotice.h"
+#include "Sidebar.h"
+#include "ScanStatusBar.h"
 
 #define WM_SCAN_NOTICE_CLICKED (WM_APP + 42)
 
@@ -71,6 +73,7 @@ protected:
 	afx_msg void OnWindowPosChanged(WINDOWPOS *wp);
 	afx_msg void OnShowWindow(BOOL bShow, UINT status);
 	afx_msg LRESULT OnDpiChanged(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnScanStatusChanged(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnScanNoticeClicked();
 	afx_msg LRESULT OnScanNoticeClickedMessage(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnScanNoticeUpdate(CCmdUI *ui);
@@ -80,6 +83,8 @@ protected:
 
 public:
 	CMainToolBar m_toolbar;
+	CSidebar m_sidebar;
+	CScanStatusBar m_scanStatus;
 
 protected:
 	CScanNoticeButton m_scanNoticeButton;

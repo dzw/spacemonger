@@ -23,6 +23,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_WM_SHOWWINDOW()
 	ON_MESSAGE(0x02E0, OnDpiChanged)
 	ON_MESSAGE(WM_SCAN_NOTICE_CLICKED, OnScanNoticeClickedMessage)
+	ON_MESSAGE(WM_SCANSTATUS_CHANGED, OnScanStatusChanged)
 	//}}AFX_MSG_MAP
 	ON_UPDATE_COMMAND_UI(IDC_SCAN_NOTICE, OnScanNoticeUpdate)
 	ON_UPDATE_COMMAND_UI_RANGE(100, 41000, OnIgnoreUpdate)
@@ -79,6 +80,9 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	//SetIcon(hicon, 0);
 
 	if (!m_toolbar.Create(this)) return(-1);
+	if (!m_sidebar.Create(this)) return(-1);
+	if (!m_scanStatus.Create(this)) return(-1);
+	m_scanStatus.ShowWindow(SW_HIDE);
 	if (!m_scanNoticeButton.Create(L"", WS_CHILD | BS_PUSHBUTTON | WS_TABSTOP,
 		CRect(0, 0, 1, 1), this, IDC_SCAN_NOTICE)) return(-1);
 	m_scanNoticeButton.ShowWindow(SW_HIDE);
@@ -165,12 +169,34 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 	}
 	rectBorder.top += 28;
 
+	// The scan status row docks along the bottom edge while a scan runs;
+	// the sidebar and the view band shrink to make room for it.
+	if (::IsWindow(m_scanStatus.m_hWnd) && m_scanStatus.IsVisible()) {
+		int statusRowHeight = m_scanStatus.GetRowHeight();
+		m_scanStatus.SetWindowPos(NULL, 0, rectBorder.bottom - statusRowHeight,
+			width, statusRowHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+		rectBorder.bottom -= statusRowHeight;
+	}
+
+	// The sidebar docks along the left edge below the toolbar; the remaining
+	// children share the band to its right.
+	if (::IsWindow(m_sidebar.m_hWnd)) {
+		int sidebarWidth = m_sidebar.GetIdealWidth();
+		m_sidebar.SetWindowPos(NULL, 0, rectBorder.top, sidebarWidth,
+			rectBorder.bottom - rectBorder.top,
+			SWP_NOZORDER | SWP_NOACTIVATE);
+		rectBorder.left += sidebarWidth;
+		width -= sidebarWidth;
+		if (width < 0) width = 0;
+	}
+
 	// First count how many windows need to be rearranged
 	numwnds = 0;
 	if (first != NULL) {
 		wnd = first;
 		while (1) {
-			if (wnd->m_hWnd != m_toolbar.m_hWnd && wnd->m_hWnd != m_scanNoticeButton.m_hWnd)
+			if (wnd->m_hWnd != m_toolbar.m_hWnd && wnd->m_hWnd != m_scanNoticeButton.m_hWnd
+				&& wnd->m_hWnd != m_sidebar.m_hWnd && wnd->m_hWnd != m_scanStatus.m_hWnd)
 				numwnds++;
 			if (wnd == last) break;
 			wnd = wnd->GetWindow(GW_HWNDNEXT);
@@ -181,7 +207,8 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 	if (first != NULL && numwnds > 0) {
 		wndnum = 0, wnd = first;
 		while (1) {
-			if (wnd->m_hWnd != m_toolbar.m_hWnd && wnd->m_hWnd != m_scanNoticeButton.m_hWnd) {
+			if (wnd->m_hWnd != m_toolbar.m_hWnd && wnd->m_hWnd != m_scanNoticeButton.m_hWnd
+				&& wnd->m_hWnd != m_sidebar.m_hWnd && wnd->m_hWnd != m_scanStatus.m_hWnd) {
 				wnd->SetWindowPos(NULL, rectBorder.left + (width * wndnum) / numwnds, rectBorder.top,
 					(width * (wndnum+1)) / numwnds - (width * wndnum) / numwnds,
 					rectBorder.bottom - rectBorder.top,
@@ -230,6 +257,13 @@ void CMainFrame::OnScanNoticeClicked()
 LRESULT CMainFrame::OnScanNoticeClickedMessage(WPARAM wParam, LPARAM lParam)
 {
 	OnScanNoticeClicked();
+	return 0;
+}
+
+LRESULT CMainFrame::OnScanStatusChanged(WPARAM wParam, LPARAM lParam)
+{
+	// The scan status row appeared, hid, or changed height (chevron toggle).
+	RecalcLayout(0);
 	return 0;
 }
 

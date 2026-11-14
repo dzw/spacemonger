@@ -653,7 +653,11 @@ void AsyncScanEngine::GenerateLiveLayout(
 
 		// Detach the snapshot from the live tree: workers keep mutating folder
 		// arrays after this lock is released, and liveRoot dies with this frame.
-		// Copying names and nulling source makes the nodes safe to keep and draw.
+		// Copying names makes the node text safe to keep and draw; the deep
+		// nodes already point into the real (append-only, stable-object) tree.
+		// Top-level entries are remapped from the borrowed root onto the real
+		// root so paths and titles stay meaningful while scanning.  The extra
+		// <Free Space> entry has no real counterpart and keeps source NULL.
 		// reserve() guarantees no reallocation, so c_str() pointers stay stable.
 		outNameStorage.reserve(outNodes.size());
 		for (auto& node : outNodes) {
@@ -661,8 +665,15 @@ void AsyncScanEngine::GenerateLiveLayout(
 				outNameStorage.emplace_back(node.name);
 				node.name = outNameStorage.back().c_str();
 			}
-			node.source = nullptr;
-			node.index = (ui32)-1;
+			if (node.source == &liveRoot) {
+				if (node.index != (ui32)-1 && node.index < rootCount)
+					node.source = m_rootFolder;
+				else {
+					node.source = nullptr;	// the <Free Space> extra entry
+					node.index = (ui32)-1;
+				}
+			}
+			// else: a deep node already points at a real folder -- keep it.
 		}
 
 	} catch (const std::bad_alloc&) {

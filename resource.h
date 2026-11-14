@@ -6,11 +6,7 @@
 #define IDD_DIALOG1                     101
 #define IDD_ABOUT                       102
 #define IDD_OPEN_DIALOG                 104
-#define IDD_SCAN_DIALOG                 105
-#define IDB_SCAN1                       114
-#define IDB_SCAN2                       115
-#define IDB_SCAN3                       116
-#define IDB_SCAN4                       117
+#define IDR_ACCELERATORS                124
 #define IDD_INFO_BAR                    118
 #define IDD_SETTINGS                    119
 #define IDD_SCAN_DETAILS                120
@@ -18,9 +14,6 @@
 #define IDR_TOOLBAR_EN                  200
 #define IDR_TOOLBAR_FR                  201
 #define IDC_DRIVE_LIST                  1000
-#define IDC_PATH                        1001
-#define IDC_FILES                       1002
-#define IDC_FOLDERS                     1003
 #define IDC_TOTAL                       1005
 #define IDC_FREE                        1006
 #define IDC_DENSITY                     1006
@@ -30,7 +23,6 @@
 #define IDC_FILE_COLOR                  1009
 #define IDC_BIAS                        1010
 #define IDC_FOLDER_COLOR                1011
-#define IDC_LOAD_PROGRESS               1011
 #define IDC_DISABLE_DELETE              1012
 #define IDC_SHOW_TIPS                   1013
 #define IDC_SHOW_NAME_TIPS              1013
@@ -60,9 +52,7 @@
 #define IDC_STATIC_NAMETIP1             1026
 #define IDC_STATIC_EMAIL                1026
 #define IDC_STATIC_NAMETIP2             1027
-#define IDC_STATIC_FILESFOUND           1027
 #define IDC_INFOTIP_PATH                1028
-#define IDC_STATIC_FOLDERSFOUND         1028
 #define IDC_INFOTIP_NAME                1029
 #define IDC_INFOTIP_ICON                1030
 #define IDC_STATIC_LAYOUT               1031
@@ -95,13 +85,28 @@
 #define ID_FILE_DELETE                  40014
 #define ID_SETTINGS                     40017
 #define ID_FILE_PROPERTIES              40018
+#define ID_FILE_MAPDRIVE                40019
+#define ID_FILE_DISCONNECTDRIVE         40020
+#define ID_SIDEBAR_FAV_ADD              40021
+#define ID_SIDEBAR_FAV_REMOVE           40022
+#define ID_SIDEBAR_RECENT_REMOVE        40023
+#define ID_VIEW_ZOOMCONTAINER           40024
+#define ID_VIEW_ZOOM_BACK               40025
+#define ID_VIEW_ZOOM_FORWARD            40026
+#define ID_FILE_OPENCONTAINER           40027
+#define ID_FILE_OPENNOTEPAD             40028
+#define ID_FILE_HIDE                    40029
+#define ID_FILE_COPYMOVE                40030
+#define ID_FILE_SCANFOLDER              40031
+#define ID_FILE_COPYNAMES               40032
+#define ID_VIEW_UNSCANNED               40033
 
 // Next default values for new objects
 //
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        124
-#define _APS_NEXT_COMMAND_VALUE         40019
+#define _APS_NEXT_RESOURCE_VALUE        125
+#define _APS_NEXT_COMMAND_VALUE         40034
 #define _APS_NEXT_CONTROL_VALUE         1052
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

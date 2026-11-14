@@ -1,3 +1,12 @@
+## Quick local build (build.bat)
+
+On a machine whose Visual Studio install only provides Spectre-mitigated
+MFC libraries (and where a running SpaceMonger.exe would lock the output),
+`build.bat` wraps the whole local flow: configure (VS 18 2026 generator),
+Release build with `/p:SpectreMitigation=Spectre`, tests, and a running-
+instance lock check that redirects output to `Release-new\` when needed.
+`build.bat quick` skips the tests. CI keeps using the vs2022-* presets.
+
 # Building SpaceMonger
 
 SpaceMonger is built using CMake and the Visual Studio 2022 MSVC toolchain, supporting native 32-bit (x86), 64-bit (x64), and ARM64 Windows targets.

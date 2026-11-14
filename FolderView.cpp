@@ -8,6 +8,9 @@
 #include "PathUtil.h"
 #include "Lang.h"
 #include "UnicodeFontFallback.h"
+#include "WinDpi.h"
+
+static void MinimalRect(CDC *dc, const CRect &rect);
 
 IMPLEMENT_DYNCREATE(CFolderView, CFreeView)
 
@@ -82,6 +85,21 @@ static COLORREF FixedColors[] = {
 	PALETTERGB(0xBF, 0x7F, 0xBF),
 };
 
+// Left toolbar strip buttons (original 2.1 layout).
+enum {
+	BARB_CURSOR = 0, BARB_ZOOMREGION, BARB_HAND, BARB_ZOOMFULL, BARB_ZOOMIN,
+	BARB_ZOOMOUT, BARB_SEARCH, BARB_GRID, BARB_REFRESH, BARB_UP, BARB_DOWN,
+	BARB_SEP1, BARB_UNSCANNED, BARB_FREE, BARB_SEP2,
+	BARB_MAP_FIRST,		// Physical, Logical, Union, Log, Folder
+	BARB_COUNT = BARB_MAP_FIRST + 5,
+};
+#define BARB_MAP_COUNT 5
+
+// Strip button order for the five map modes -> TreemapSizeMode values.
+static const int BarMapModes[BARB_MAP_COUNT] = {
+	SIZEMODE_PHYSICAL, SIZEMODE_LOGICAL, SIZEMODE_UNION, SIZEMODE_LOG, SIZEMODE_FOLDER,
+};
+
 CFolderView::CFolderView()
 {
 	rootfolder = NULL;
@@ -90,6 +108,12 @@ CFolderView::CFolderView()
 	showfreespace = 1;
 	lastcur = NULL;
 	m_nameTipFontChoice = NULL;
+	m_zoomNavigating = FALSE;
+	m_toolmode = 0;
+	m_dragging = FALSE;
+	m_barTipShown = FALSE;
+	mapmode = theApp.m_settings.mapmode;
+	showunscanned = theApp.m_settings.showunscanned;
 }
 
 CFolderView::~CFolderView()
@@ -103,6 +127,8 @@ BEGIN_MESSAGE_MAP(CFolderView, CFreeView)
 	//{{AFX_MSG_MAP(CFolderView)
 	ON_WM_SIZE()
 	ON_WM_LBUTTONDOWN()
+	ON_WM_LBUTTONUP()
+	ON_WM_CAPTURECHANGED()
 	ON_WM_LBUTTONDBLCLK()
 	ON_WM_RBUTTONUP()
 	ON_WM_CREATE()
@@ -116,22 +142,7 @@ END_MESSAGE_MAP()
 
 static UINT GetWindowDpi(HWND hwnd)
 {
-	typedef UINT (WINAPI *GetDpiForWindowProc)(HWND);
-	HMODULE hUser32 = GetModuleHandleA("user32.dll");
-	if (hUser32 != NULL) {
-		GetDpiForWindowProc pGetDpiForWindow = (GetDpiForWindowProc)GetProcAddress(hUser32, "GetDpiForWindow");
-		if (pGetDpiForWindow != NULL && hwnd != NULL) {
-			UINT dpi = pGetDpiForWindow(hwnd);
-			if (dpi != 0) return dpi;
-		}
-	}
-	HDC hdc = ::GetDC(hwnd);
-	UINT dpi = 96;
-	if (hdc != NULL) {
-		dpi = ::GetDeviceCaps(hdc, LOGPIXELSY);
-		::ReleaseDC(hwnd, hdc);
-	}
-	return (dpi != 0) ? dpi : 96;
+	return SM_GetWindowDpi(hwnd);
 }
 
 void CFolderView::RecreateFonts(void)
@@ -192,6 +203,14 @@ BOOL CFolderView::OnWndMsg(UINT message, WPARAM wParam, LPARAM lParam, LRESULT *
 		msg.hwnd = m_hWnd;
 		m_nametipwnd.ReflectMessage(&msg);
 	}
+	if (::IsWindow(m_bartip.m_hWnd)) {
+		MSG msg;
+		msg.message = message;
+		msg.wParam = wParam;
+		msg.lParam = lParam;
+		msg.hwnd = m_hWnd;
+		m_bartip.ReflectMessage(&msg);
+	}
 	return CFreeView::OnWndMsg(message, wParam, lParam, pResult);
 }
 
@@ -201,6 +220,7 @@ int CFolderView::OnCreate(LPCREATESTRUCT lpCreateStruct)
 		return -1;
 	if (!m_infotipwnd.CreateEz(this, 64, 64)) return -1;
 	if (!m_nametipwnd.CreateEz(this, 64, 64)) return -1;
+	if (!m_bartip.CreateEz(this, 64, 64)) return -1;
 	
 	int i;
 	LOGPALETTE *logpalette = (LOGPALETTE *)malloc(sizeof(LOGPALETTE) + 26 * sizeof(PALETTEENTRY));
@@ -288,26 +308,86 @@ void CFolderView::HighlightPathAtPoint(const CPoint &point)
 
 void CFolderView::OnLButtonDown(UINT flags, CPoint point)
 {
+	// The toolbar strip consumes clicks in its band.
+	if (point.x < GetBarWidth()) {
+		int btn;
+		if (HitTestBarButton(point, &btn)) HandleBarButton(btn);
+		return;
+	}
+
+	// Zoom-to-region tool: start a rubber band over a folder.
+	if (m_toolmode == 1) {
+		SetCapture();
+		m_dragging = TRUE;
+		m_dragStart = m_dragLast = point;
+		return;
+	}
+
 	const TreemapNode *cur = GetDisplayFolderFromPoint(point);
 	SelectFolder(cur);
 }
 
-void CFolderView::OnLButtonDblClk(UINT flags, CPoint point)
+void CFolderView::OnLButtonUp(UINT nFlags, CPoint point)
 {
-	const TreemapNode *cur = GetDisplayFolderFromPoint(point);
-	if (cur != NULL) {
-		if (cur->flags & TREEMAP_FLAG_FOLDER)
-			ZoomIn(cur);
-		else {
-			CSpaceMonger *app = (CSpaceMonger *)AfxGetApp();
-			app->OnFileRun();
+	if (m_dragging) {
+		ReleaseCapture();
+		m_dragging = FALSE;
+
+		// Erase the rubber band.
+		CDC *dc = GetDC();
+		CRect band(m_dragStart, m_dragLast);
+		band.NormalizeRect();
+		MinimalRectOn(dc, band);
+		ReleaseDC(dc);
+
+		CRect selRect(m_dragStart, point);
+		selRect.NormalizeRect();
+		if (selRect.Width() > 4 && selRect.Height() > 4) {
+			CPoint center((selRect.left + selRect.right) / 2,
+				(selRect.top + selRect.bottom) / 2);
+			const TreemapNode *node = GetDisplayFolderFromPoint(center);
+			if (node != NULL && node->IsFolder() && node->source != NULL
+				&& node->index != (ui32)-1
+				&& node->source->children[node->index] != NULL)
+				ZoomToFolder(node->source->children[node->index]);
 		}
+		return;
 	}
+	CWnd::OnLButtonUp(nFlags, point);
+}
+
+void CFolderView::OnCaptureChanged(CWnd *pWndLast)
+{
+	m_dragging = FALSE;
+	CWnd::OnCaptureChanged(pWndLast);
 }
 
 void CFolderView::OnMouseMove(UINT nFlags, CPoint point)
 {
-	if (nFlags != 0) return;
+	// Zoom-region rubber band (runs while a button is held down).
+	if (m_dragging) {
+		CDC *dc = GetDC();
+		CRect old(m_dragStart, m_dragLast); old.NormalizeRect();
+		CRect cur(m_dragStart, point); cur.NormalizeRect();
+		MinimalRectOn(dc, old);
+		MinimalRectOn(dc, cur);
+		ReleaseDC(dc);
+		m_dragLast = point;
+		return;
+	}
+
+	// Toolbar strip hover: show the button's tooltip.
+	if (point.x < GetBarWidth()) {
+		int btn;
+		if (HitTestBarButton(point, &btn))
+			SetupBarTip(btn, point);
+		return;
+	}
+
+	if (m_barTipShown) {
+		m_bartip.EnableWindow(0);
+		m_barTipShown = FALSE;
+	}
 
 	const TreemapNode *cur = GetDisplayFolderFromPoint(point);
 
@@ -318,6 +398,21 @@ void CFolderView::OnMouseMove(UINT nFlags, CPoint point)
 		if (theApp.m_settings.show_name_tips)
 			SetupNameTip(cur);
 		lastcur = cur;
+	}
+}
+
+void CFolderView::OnLButtonDblClk(UINT flags, CPoint point)
+{
+	if (point.x < GetBarWidth()) return;
+
+	const TreemapNode *cur = GetDisplayFolderFromPoint(point);
+	if (cur != NULL) {
+		if (cur->flags & TREEMAP_FLAG_FOLDER)
+			ZoomIn(cur);
+		else {
+			CSpaceMonger *app = (CSpaceMonger *)AfxGetApp();
+			app->OnFileRun();
+		}
 	}
 }
 
@@ -513,6 +608,8 @@ static void AddMenuEntry(HMENU menu, UINT cmd = 0, const wchar_t *string = NULL,
 
 void CFolderView::OnRButtonUp(UINT flags, CPoint point)
 {
+	if (point.x < GetBarWidth()) return;
+
 	const TreemapNode *cur = GetDisplayFolderFromPoint(point);
 	SelectFolder(cur);
 	ClientToScreen(&point);
@@ -523,20 +620,59 @@ void CFolderView::OnRButtonUp(UINT flags, CPoint point)
 	m_nametipwnd.EnableWindow(0);
 
 	CSpaceMonger *app = (CSpaceMonger *)AfxGetApp();
+	CFolderTree *ft = (CFolderTree *)theApp.m_document;
+	BOOL scanActive = (ft == NULL || ft->GetRoot() == NULL);
+	BOOL liveNode = (cur != NULL && cur->source == NULL);
+	BOOL special = (cur != NULL && cur->IsSpecial());
+	BOOL noTarget = (cur == NULL || liveNode || special);
+	BOOL isFolder = (cur != NULL && (cur->flags & 1) != 0);
+	BOOL isFile = (cur != NULL && (cur->flags & 1) == 0 && !special);
+
+	// The menu mirrors the original 2.1 layout; our drive commands stay at
+	// the bottom.  During a scan most tree operations are grayed (workers
+	// keep mutating the tree), but the menu itself stays usable.
 	HMENU menu = ::CreatePopupMenu();
-	::AddMenuEntry(menu, ID_VIEW_ZOOM_IN, CurLang->zoomin, 0, cur == NULL, (cur != NULL) && (cur->flags & 1) != 0);
-	::AddMenuEntry(menu, ID_VIEW_ZOOM_OUT, CurLang->zoomout, 0, cur == NULL, 0);
-	::AddMenuEntry(menu, ID_VIEW_ZOOM_FULL, CurLang->zoomfull, 0, cur == NULL, 0);
+	::AddMenuEntry(menu, ID_VIEW_ZOOM_FULL, CurLang->zoomfull, 0,
+		scanActive || noTarget, 0);
 	::AddMenuEntry(menu);
-	::AddMenuEntry(menu, ID_FILE_RUN, CurLang->run, 0, cur == NULL, (cur != NULL) && (cur->flags & 1) == 0);
+	::AddMenuEntry(menu, ID_FILE_REFRESH, CurLang->rescandrive, 0,
+		scanActive, 0);
+	::AddMenuEntry(menu);
+	::AddMenuEntry(menu, ID_VIEW_ZOOMCONTAINER, CurLang->zoomcontainer, 0,
+		noTarget || scanActive, 0);
+	::AddMenuEntry(menu, ID_VIEW_ZOOM_BACK, CurLang->zoomback, 0,
+		!HasZoomBack(), 0);
+	::AddMenuEntry(menu, ID_VIEW_ZOOM_FORWARD, CurLang->zoomforward, 0,
+		!HasZoomForward(), 0);
+	::AddMenuEntry(menu);
+	::AddMenuEntry(menu, ID_FILE_RUN, CurLang->run, 0,
+		noTarget || isFolder, (cur != NULL) && isFile);
+	::AddMenuEntry(menu, ID_FILE_OPENCONTAINER, CurLang->opencontainer, 0,
+		noTarget || scanActive, 0);
+	::AddMenuEntry(menu, ID_FILE_OPENNOTEPAD, CurLang->opennotepad, 0,
+		noTarget || scanActive || isFolder, 0);
+	::AddMenuEntry(menu, ID_FILE_HIDE, CurLang->hide, 0,
+		noTarget || scanActive, 0);
+	::AddMenuEntry(menu, ID_FILE_COPYMOVE, CurLang->copymove, 0,
+		noTarget || scanActive
+		|| !SM_CanDeleteSelection(app->m_settings.disable_delete, cur != NULL), 0);
+	::AddMenuEntry(menu);
 	::AddMenuEntry(menu, ID_FILE_DELETE, CurLang->del, 0,
-		!SM_CanDeleteSelection(app->m_settings.disable_delete, cur != NULL), 0);
+		scanActive
+		|| !SM_CanDeleteSelection(app->m_settings.disable_delete, cur != NULL), 0);
+	::AddMenuEntry(menu);
+	::AddMenuEntry(menu, ID_FILE_SCANFOLDER, CurLang->scanfolder, 0,
+		noTarget || scanActive || !isFolder, 0);
+	::AddMenuEntry(menu);
+	::AddMenuEntry(menu, ID_FILE_COPYNAMES, CurLang->copynames, 0,
+		cur == NULL, 0);
+	::AddMenuEntry(menu, ID_FILE_PROPERTIES, CurLang->properties, 0,
+		noTarget || scanActive, 0);
 	::AddMenuEntry(menu);
 	::AddMenuEntry(menu, ID_FILE_OPEN, CurLang->opendrive, 0, 0, 0);
-	::AddMenuEntry(menu, ID_FILE_REFRESH, CurLang->rescandrive, 0, 0, 0);
+	::AddMenuEntry(menu, ID_FILE_MAPDRIVE, CurLang->mapdrive, 0, 0, 0);
+	::AddMenuEntry(menu, ID_FILE_DISCONNECTDRIVE, CurLang->disconnectdrive, 0, 0, 0);
 	::AddMenuEntry(menu, ID_VIEW_FREE, CurLang->showfreespace, showfreespace, 0, 0);
-	::AddMenuEntry(menu);
-	::AddMenuEntry(menu, ID_FILE_PROPERTIES, CurLang->properties, 0, 0, 0);
 	::TrackPopupMenuEx(menu, TPM_LEFTALIGN|TPM_LEFTBUTTON|TPM_RIGHTBUTTON,
 		point.x, point.y, theApp.m_mainframe->m_hWnd, NULL);
 	::DestroyMenu(menu);
@@ -604,16 +740,19 @@ void CFolderView::UpdateTitleBar(void)
 
 	mainfrm->m_toolbar.UpdateButtonsForView(this);
 
+	// During a scan the document is detached from this view, but the app's
+	// document still carries the scan root path and volume sizes.
 	CFolderTree *ft = (CFolderTree *)GetDocument();
-	if (ft == NULL || rootfolder == NULL) {
+	if (ft == NULL) ft = (CFolderTree *)theApp.m_document;
+	if (ft == NULL || (rootfolder == NULL && selected == NULL)) {
 		mainfrm->SetWindowText(L"SpaceMonger");
 		return;
 	}
 
 	CString title = L"";
-	ui64 size;
+	ui64 size = 0;
 
-	if (selected != NULL && selected->name != NULL) {
+	if (selected != NULL && selected->source != NULL && selected->name != NULL) {
 		title += ft->m_path;
 		BuildTitleReverse(selected->source, title);
 		title += selected->source->names[selected->index];
@@ -632,12 +771,14 @@ void CFolderView::UpdateTitleBar(void)
 	}
 
 	title += L"SpaceMonger";
+	if (theApp.m_emergency) title += CurLang->emergency_title_suffix;
 
 	mainfrm->SetWindowText(title);
 }	
 
 void CFolderView::BuildTitleReverse(CFolder *folder, CString &string)
 {
+	if (folder == NULL) return;
 	if (folder->parent != NULL)
 		BuildTitleReverse(folder->parent, string);
 	if (folder->parent == NULL) return;
@@ -648,6 +789,7 @@ void CFolderView::BuildTitleReverse(CFolder *folder, CString &string)
 
 void CFolderView::BuildTitleReverseW(CFolder *folder, std::wstring& string)
 {
+	if (folder == NULL) return;
 	if (folder->parent != NULL)
 		BuildTitleReverseW(folder->parent, string);
 	if (folder->parent == NULL) return;
@@ -659,7 +801,10 @@ void CFolderView::BuildTitleReverseW(CFolder *folder, std::wstring& string)
 
 std::wstring CFolderView::BuildContainerPathW(const TreemapNode *folder)
 {
+	// During a scan the view's document is detached; the app's document
+	// still knows the scan root path.
 	CFolderTree *tree = (CFolderTree *)GetDocument();
+	if (tree == NULL) tree = (CFolderTree *)theApp.m_document;
 	std::wstring relativePath;
 
 	if (folder != NULL)
@@ -670,7 +815,10 @@ std::wstring CFolderView::BuildContainerPathW(const TreemapNode *folder)
 
 std::wstring CFolderView::BuildItemPathW(const TreemapNode *folder)
 {
+	// During a scan the view's document is detached; the app's document
+	// still knows the scan root path.
 	CFolderTree *tree = (CFolderTree *)GetDocument();
+	if (tree == NULL) tree = (CFolderTree *)theApp.m_document;
 	std::wstring relativePath;
 	const wchar_t *leafName = NULL;
 
@@ -682,6 +830,330 @@ std::wstring CFolderView::BuildItemPathW(const TreemapNode *folder)
 
 	return PathUtil::BuildWidePath(tree == NULL ? L"" : tree->m_path, relativePath, leafName);
 }
+
+/////////////////////////////////////////////////////////////////////////////
+//  Left toolbar strip (original 2.1): painted inside the view, laid out by
+//  config.offsetX.  Buttons are hit-tested by the mouse handlers below.
+
+int CFolderView::GetBarWidth(void)
+{
+	return MulDiv(26, SM_GetWindowDpi(m_hWnd), 96);
+}
+
+// Returns the button rect for one strip button (separators skip space).
+static CRect BarButtonRect(int btn, int barW, int dpi, int viewHeight)
+{
+	int btnH = barW - 2;
+	int sepH = MulDiv(10, dpi, 96);
+	int y = 2;
+
+	for (int b = 0; b < BARB_COUNT; b++) {
+		if (b == BARB_SEP1 || b == BARB_SEP2) { y += sepH; continue; }
+		if (b == btn) return CRect(1, y + 1, barW - 2, y + 1 + btnH - 2);
+		y += btnH;
+	}
+	return CRect(0, 0, 0, 0);
+}
+
+// Draws one strip button glyph with GDI primitives.
+static void DrawBarGlyph(HDC dc, int btn, const CRect &rc, BOOL grayed)
+{
+	COLORREF color = grayed ? GetSysColor(COLOR_GRAYTEXT) : GetSysColor(COLOR_WINDOWTEXT);
+	CBrush brush; brush.CreateSolidBrush(color);
+	CPen pen; pen.CreatePen(PS_SOLID, 1, color);
+	HBRUSH ob = (HBRUSH)::SelectObject(dc, (HBRUSH)brush);
+	HPEN op = (HPEN)::SelectObject(dc, (HPEN)pen);
+
+	int cx = (rc.left + rc.right) / 2, cy = (rc.top + rc.bottom) / 2;
+	int r = (rc.Width() < rc.Height() ? rc.Width() : rc.Height()) / 4;
+	if (r < 2) r = 2;
+
+	switch (btn) {
+	case BARB_CURSOR: {
+		POINT pts[7] = {
+			{ cx - r / 2, cy - r }, { cx - r / 2, cy + r / 2 },
+			{ cx - r / 6, cy + r / 3 }, { cx, cy + r },
+			{ cx + r / 5, cy + r * 9 / 10 }, { cx - r / 10, cy + r / 3 },
+			{ cx + r / 2, cy + r / 4 },
+		};
+		::Polygon(dc, pts, 7);
+		break;
+	}
+	case BARB_ZOOMREGION: case BARB_ZOOMIN: case BARB_ZOOMOUT: {
+		::Ellipse(dc, cx - r, cy - r, cx + r / 2, cy + r / 2);
+		::MoveToEx(dc, cx + r / 3, cy + r / 3, NULL);
+		::LineTo(dc, cx + r, cy + r);
+		if (btn == BARB_ZOOMREGION) {
+			// Small rectangle inside: zoom into a dragged region.
+			::Rectangle(dc, cx - r / 2, cy - r / 2, cx - r / 6, cy - r / 6);
+		} else if (btn == BARB_ZOOMIN) {
+			::MoveToEx(dc, cx - r / 2, cy - r / 4, NULL);
+			::LineTo(dc, cx, cy - r / 4);
+			::MoveToEx(dc, cx - r / 4, cy - r / 2, NULL);
+			::LineTo(dc, cx - r / 4, cy);
+		} else {
+			::MoveToEx(dc, cx - r / 2, cy - r / 4, NULL);
+			::LineTo(dc, cx, cy - r / 4);
+		}
+		break;
+	}
+	case BARB_ZOOMFULL: {
+		// Magnifier with a full frame inside.
+		::Ellipse(dc, cx - r, cy - r, cx + r / 2, cy + r / 2);
+		::MoveToEx(dc, cx + r / 3, cy + r / 3, NULL);
+		::LineTo(dc, cx + r, cy + r);
+		::Rectangle(dc, cx - r / 2, cy - r / 2, cx, cy);
+		break;
+	}
+	case BARB_HAND:
+		::Ellipse(dc, cx - r, cy - r / 2, cx + r, cy + r);
+		break;
+	case BARB_SEARCH:
+		::Ellipse(dc, cx - r, cy - r / 2, cx - r / 6, cy + r / 2);
+		::Ellipse(dc, cx + r / 6, cy - r / 2, cx + r, cy + r / 2);
+		::MoveToEx(dc, cx - r / 6, cy, NULL);
+		::LineTo(dc, cx + r / 6, cy);
+		break;
+	case BARB_GRID: {
+		int s = (rc.Width() - 4) / 3;
+		for (int gy = 0; gy < 3; gy++)
+			for (int gx = 0; gx < 3; gx++)
+				::Rectangle(dc, rc.left + 2 + gx * s, rc.top + 2 + gy * s,
+					rc.left + 2 + (gx + 1) * s, rc.top + 2 + (gy + 1) * s);
+		break;
+	}
+	case BARB_REFRESH: {
+		::Arc(dc, cx - r, cy - r, cx + r, cy + r, cx + r, cy - r / 2, cx - r / 2, cy - r);
+		::Arc(dc, cx - r, cy - r, cx + r, cy + r, cx - r / 2, cy + r, cx + r, cy + r / 2);
+		break;
+	}
+	case BARB_UP: case BARB_DOWN: {
+		int dir = (btn == BARB_UP) ? -1 : 1;
+		POINT pts[3] = {
+			{ cx - r, cy + dir * r / 2 }, { cx + r, cy + dir * r / 2 },
+			{ cx, cy - dir * r / 2 },
+		};
+		::Polygon(dc, pts, 3);
+		break;
+	}
+	case BARB_UNSCANNED:
+		::MoveToEx(dc, cx - r / 2, cy - r, NULL);
+		::LineTo(dc, cx - r / 2, cy + r);
+		POINT flag[3] = {
+			{ cx - r / 2, cy - r }, { cx + r, cy - r / 2 }, { cx - r / 2, cy },
+		};
+		::Polygon(dc, flag, 3);
+		break;
+	}
+
+	::SelectObject(dc, ob);
+	::SelectObject(dc, op);
+}
+
+// Draws the five map-mode thumbnails: distinct mini-treemap arrangements.
+static void DrawMapGlyph(HDC dc, int mapIndex, const CRect &rc, BOOL pressed)
+{
+	struct RECTRGB { int l, t, r, b; COLORREF color; };
+	static const RECTRGB layouts[5][4] = {
+		// Physical: two tall columns, dense
+		{ { 0, 0, 60, 100, RGB(153,153,255) }, { 60, 0, 100, 60, RGB(128,255,128) },
+		  { 60, 60, 100, 100, RGB(255,166,0) }, { -1, 0, 0, 0, 0 } },
+		// Logical: stacked rows
+		{ { 0, 0, 100, 55, RGB(128,255,128) }, { 0, 55, 100, 78, RGB(255,166,0) },
+		  { 0, 78, 100, 100, RGB(153,153,255) }, { -1, 0, 0, 0, 0 } },
+		// Union: equal quadrants
+		{ { 0, 0, 50, 50, RGB(128,255,128) }, { 50, 0, 100, 50, RGB(153,153,255) },
+		  { 0, 50, 50, 100, RGB(255,166,0) }, { 50, 50, 100, 100, RGB(128,255,128) } },
+		// Log: one large + small strip
+		{ { 0, 0, 85, 100, RGB(153,153,255) }, { 85, 0, 100, 34, RGB(128,255,128) },
+		  { 85, 34, 100, 67, RGB(255,166,0) }, { 85, 67, 100, 100, RGB(192,192,192) } },
+		// Folder: large folder + tiny files strip
+		{ { 0, 0, 70, 100, RGB(128,255,128) }, { 70, 0, 100, 25, RGB(255,166,0) },
+		  { 70, 25, 100, 50, RGB(153,153,255) }, { 70, 50, 100, 100, RGB(192,192,192) } },
+	};
+
+	for (int i = 0; i < 4; i++) {
+		const RECTRGB &seg = layouts[mapIndex][i];
+		if (seg.l < 0) break;
+		CRect segRect(rc.left + seg.l * rc.Width() / 100,
+			rc.top + seg.t * rc.Height() / 100,
+			rc.left + seg.r * rc.Width() / 100,
+			rc.top + seg.b * rc.Height() / 100);
+		CBrush brush; brush.CreateSolidBrush(seg.color);
+		::FillRect(dc, &segRect, (HBRUSH)brush);
+	}
+	if (pressed) {
+		CBrush brush; brush.CreateSolidBrush(RGB(255,163,72));
+		CRect edge(rc.left, rc.top, rc.left + 2, rc.bottom);
+		::FillRect(dc, &edge, (HBRUSH)brush);
+	}
+}
+
+// Rubber-band helpers for the zoom-region tool: drawing the same rect twice
+// with R2_NOT erases it (AnimateBox's pattern).
+void CFolderView::MinimalRectOn(CDC *dc, const CRect &rect)
+{
+	CRect r = rect; r.NormalizeRect();
+	dc->SetROP2(R2_NOT);
+	MinimalRect(dc, r);
+	dc->SetROP2(R2_COPYPEN);
+}
+
+void CFolderView::MinimalRectOff(CDC *dc, const CRect &rect)
+{
+	MinimalRectOn(dc, rect);
+}
+
+void CFolderView::DrawTreemapBar(CDC *dc)
+{
+	int barW = GetBarWidth();
+	int dpi = SM_GetWindowDpi(m_hWnd);
+	CRect rect;
+	GetClientRect(&rect);
+
+	FillBox(dc->m_hDC, ColorFlat, 0, 0, barW, rect.Height());
+
+	int btnH = barW - 2;
+	int sepH = MulDiv(10, dpi, 96);
+	int y = 2;
+
+	for (int btn = 0; btn < BARB_COUNT; btn++) {
+		if (btn == BARB_SEP1 || btn == BARB_SEP2) { y += sepH; continue; }
+		CRect rc = BarButtonRect(btn, barW, dpi, rect.Height());
+		BOOL pressed = FALSE, grayed = FALSE;
+		switch (btn) {
+		case BARB_CURSOR: pressed = (m_toolmode == 0); break;
+		case BARB_ZOOMREGION: pressed = (m_toolmode == 1); break;
+		case BARB_HAND: case BARB_SEARCH: case BARB_GRID: grayed = TRUE; break;
+		case BARB_ZOOMFULL: case BARB_ZOOMIN: case BARB_ZOOMOUT:
+		case BARB_REFRESH: case BARB_UP: case BARB_DOWN: break;
+		case BARB_UNSCANNED: pressed = (showunscanned != 0); break;
+		case BARB_FREE: pressed = (showfreespace != 0); break;
+		default:
+			if (btn >= BARB_MAP_FIRST)
+				pressed = (mapmode == BarMapModes[btn - BARB_MAP_FIRST]);
+			break;
+		}
+		if (pressed) FillButtonDown(dc->m_hDC, rc.left, rc.top, rc.Width(), rc.Height());
+		else DrawButtonUp(dc->m_hDC, rc.left, rc.top, rc.Width(), rc.Height());
+
+		if (btn >= BARB_MAP_FIRST)
+			DrawMapGlyph(dc->m_hDC, btn - BARB_MAP_FIRST, rc, pressed);
+		else
+			DrawBarGlyph(dc->m_hDC, btn, rc, grayed);
+		y += btnH;
+	}
+
+	DrawVLine(dc->m_hDC, ColorDark, barW - 1, 0, rect.Height());
+}
+
+BOOL CFolderView::HitTestBarButton(CPoint point, int *btnOut)
+{
+	if (point.x < 0 || point.x >= GetBarWidth()) return(FALSE);
+
+	int barW = GetBarWidth();
+	int dpi = SM_GetWindowDpi(m_hWnd);
+	int btnH = barW - 2;
+	int sepH = MulDiv(10, dpi, 96);
+	int y = 2;
+
+	for (int b = 0; b < BARB_COUNT; b++) {
+		if (b == BARB_SEP1 || b == BARB_SEP2) { y += sepH; continue; }
+		if (point.y >= y && point.y < y + btnH) { *btnOut = b; return(TRUE); }
+		y += btnH;
+	}
+	return(FALSE);
+}
+
+void CFolderView::HandleBarButton(int btn)
+{
+	CSpaceMonger *app = (CSpaceMonger *)AfxGetApp();
+
+	switch (btn) {
+	case BARB_CURSOR: SetToolMode(0); break;
+	case BARB_ZOOMREGION: SetToolMode(1); break;
+	case BARB_ZOOMFULL: ZoomFull(); break;
+	case BARB_ZOOMIN: {
+		// Zoom into the folder under the view center, or the selection.
+		CPoint center(m_width / 2, m_height / 2);
+		const TreemapNode *node = GetDisplayFolderFromPoint(center);
+		if (selected != NULL && (selected->flags & 1) != 0) node = selected;
+		if (node != NULL && (node->flags & 1) != 0) ZoomIn(node);
+		break;
+	}
+	case BARB_ZOOMOUT: ZoomOut(); break;
+	case BARB_REFRESH: app->OnFileRefresh(); break;
+	case BARB_UP: ZoomOut(); break;
+	case BARB_DOWN: ZoomIn(selected); break;
+	case BARB_UNSCANNED: SetShowUnscanned(!showunscanned); break;
+	case BARB_FREE: ShowFreeSpace(!showfreespace); break;
+	default:
+		if (btn >= BARB_MAP_FIRST)
+			SetMapMode(BarMapModes[btn - BARB_MAP_FIRST]);
+		break;
+	}
+}
+
+void CFolderView::SetupBarTip(int btn, CPoint point)
+{
+	const wchar_t *tip = NULL;
+	switch (btn) {
+	case BARB_CURSOR: tip = CurLang->tip_cursor; break;
+	case BARB_ZOOMREGION: tip = CurLang->tip_zoomregion; break;
+	case BARB_HAND: case BARB_SEARCH: case BARB_GRID:
+		tip = CurLang->tip_deferred; break;
+	case BARB_ZOOMFULL: tip = CurLang->tip_zoomfull; break;
+	case BARB_ZOOMIN: tip = CurLang->tip_zoomin; break;
+	case BARB_ZOOMOUT: case BARB_UP: tip = CurLang->tip_zoomout; break;
+	case BARB_DOWN: tip = CurLang->tip_down; break;
+	case BARB_REFRESH: tip = CurLang->tip_refresh; break;
+	case BARB_UNSCANNED: tip = CurLang->tip_unscanned; break;
+	case BARB_FREE: tip = CurLang->tip_freespace; break;
+	default:
+		if (btn >= BARB_MAP_FIRST && btn < BARB_MAP_FIRST + BARB_MAP_COUNT) {
+			const wchar_t *maps[5] = { CurLang->map_physical, CurLang->map_logical,
+				CurLang->map_union, CurLang->map_log, CurLang->map_folder };
+			tip = maps[btn - BARB_MAP_FIRST];
+		}
+		break;
+	}
+	if (tip == NULL) return;
+
+	m_bartip.SetWindowText(tip);
+	m_bartip.AutoSize();
+	m_bartip.MoveWindow(this, point.x + 18, point.y - 6);
+	m_bartip.PushOnScreen();
+	m_bartip.EnableWindow(1);
+	m_barTipShown = TRUE;
+}
+
+void CFolderView::SetMapMode(int mode)
+{
+	if (mode < 0 || mode > 4 || mode == mapmode) return;
+	mapmode = mode;
+	theApp.m_settings.mapmode = mode;
+	theApp.SaveSettings();
+	OnUpdate(GetDocument());
+}
+
+void CFolderView::SetShowUnscanned(BOOL shown)
+{
+	if (!!shown == !!showunscanned) return;
+	showunscanned = shown;
+	theApp.m_settings.showunscanned = shown;
+	theApp.SaveSettings();
+	OnUpdate(GetDocument());
+}
+
+void CFolderView::SetToolMode(int mode)
+{
+	if (mode == m_toolmode) return;
+	m_toolmode = mode;
+	Invalidate(FALSE);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+//  Drawing
 
 void CFolderView::OnDraw(CDC *pDC)
 {
@@ -697,6 +1169,8 @@ void CFolderView::OnDraw(CDC *pDC)
 	for (const auto &cur : m_layoutNodes) {
 		MinimalDrawDisplayFolder(pDC, &cur, selected == &cur);
 	}
+
+	DrawTreemapBar(pDC);
 }
 
 void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOOL sel)
@@ -891,12 +1365,28 @@ void CFolderView::UpdateLiveScanLayout(AsyncScanEngine& engine, ui64 totalspace,
 	config.density = theApp.m_settings.density;
 	config.bias = theApp.m_settings.bias;
 	config.showFreeSpace = (showfreespace != 0);
+	config.showUnscanned = (showunscanned != 0);
+	config.sizemode = mapmode;
+	config.offsetX = GetBarWidth();
 	config.dpi = (int)GetWindowDpi(m_hWnd);
 
+	// Preserve the selection across live frames by re-resolving it by name:
+	// the node vector is rebuilt every frame, invalidating any pointer.
+	std::wstring selName;
+	if (selected != NULL && selected->name != NULL) selName = selected->name;
 	selected = NULL;
 	lastcur = NULL;
 
-	engine.GenerateLiveLayout(m_width - 1, m_height - 1, totalspace, freespace, config, m_layoutNodes, m_liveNameStorage);
+	engine.GenerateLiveLayout(m_width - 1 - GetBarWidth(), m_height - 1, totalspace, freespace, config, m_layoutNodes, m_liveNameStorage);
+
+	if (!selName.empty()) {
+		for (auto &n : m_layoutNodes) {
+			if (n.name != NULL && wcscmp(n.name, selName.c_str()) == 0 && !n.IsSpecial()) {
+				selected = &n;
+				break;
+			}
+		}
+	}
 
 	// OnPaint already double-buffers, so route through the normal paint path.
 	InvalidateRect(NULL, FALSE);
@@ -924,6 +1414,11 @@ void CFolderView::SetDocument(CFreeDoc *doc)
 		rootfolder = ((CFolderTree *)doc)->GetRoot();
 	else rootfolder = NULL;
 	zoomlevel = 0;
+
+	// A new tree invalidates the zoom history and the hidden-entry set.
+	m_zoomBack.clear();
+	m_zoomForward.clear();
+	m_hiddenEntries.clear();
 
 	UpdateTitleBar();
 	OnSize(0, m_width, m_height);
@@ -983,9 +1478,15 @@ void CFolderView::OnSize(UINT nType, int cx, int cy)
 	config.density = theApp.m_settings.density;
 	config.bias = theApp.m_settings.bias;
 	config.showFreeSpace = (showfreespace != 0);
+	config.showUnscanned = (showunscanned != 0);
+	config.sizemode = mapmode;
+	config.offsetX = GetBarWidth();
 	config.dpi = (int)GetWindowDpi(m_hWnd);
+	config.hiddenFilter = HiddenFilter;
+	config.hiddenContext = this;
 
-	TreemapEngine::ComputeLayout(0, 0, cx - 1, cy - 1, rootfolder, zoomlevel, config, m_layoutNodes);
+	int barW = GetBarWidth();
+	TreemapEngine::ComputeLayout(0, 0, cx - 1 - barW, cy - 1, rootfolder, zoomlevel, config, m_layoutNodes);
 }
 
 void CFolderView::ZoomIn(const TreemapNode *folder)
@@ -997,6 +1498,11 @@ void CFolderView::ZoomIn(const TreemapNode *folder)
 		rootfolder = folder->source->children[folder->index];
 
 	if (rootfolder == oldroot) return;
+
+	if (!m_zoomNavigating) {
+		m_zoomBack.push_back(oldroot);
+		m_zoomForward.clear();
+	}
 
 	CRect start(folder->x, folder->y,
 		folder->x+folder->w, folder->y+folder->h);
@@ -1022,6 +1528,11 @@ void CFolderView::ZoomOut(void)
 
 	if (rootfolder == oldroot) return;
 
+	if (!m_zoomNavigating) {
+		m_zoomBack.push_back(oldroot);
+		m_zoomForward.clear();
+	}
+
 	CRect start;
 	GetClientRect(&start);
 	start.OffsetRect(-start.left, -start.top);
@@ -1046,6 +1557,11 @@ void CFolderView::ZoomFull(void)
 
 	if (rootfolder == oldroot) return;
 
+	if (!m_zoomNavigating) {
+		m_zoomBack.push_back(oldroot);
+		m_zoomForward.clear();
+	}
+
 	CRect start;
 	GetClientRect(&start);
 	start.OffsetRect(-start.left, -start.top);
@@ -1057,6 +1573,118 @@ void CFolderView::ZoomFull(void)
 	zoomlevel = 0;
 	OnUpdate(doc);
 	UpdateTitleBar();
+}
+
+BOOL CFolderView::HasZoomBack(void)
+{
+	return !m_zoomBack.empty();
+}
+
+BOOL CFolderView::HasZoomForward(void)
+{
+	return !m_zoomForward.empty();
+}
+
+void CFolderView::ZoomBack(void)
+{
+	if (m_zoomBack.empty()) return;
+
+	CFolder *target = m_zoomBack.back();
+	m_zoomBack.pop_back();
+	m_zoomForward.push_back(rootfolder);
+
+	m_zoomNavigating = TRUE;
+	ZoomToFolder(target);
+	m_zoomNavigating = FALSE;
+}
+
+void CFolderView::ZoomForward(void)
+{
+	if (m_zoomForward.empty()) return;
+
+	CFolder *target = m_zoomForward.back();
+	m_zoomForward.pop_back();
+	m_zoomBack.push_back(rootfolder);
+
+	m_zoomNavigating = TRUE;
+	ZoomToFolder(target);
+	m_zoomNavigating = FALSE;
+}
+
+const TreemapNode *CFolderView::NodeForFolder(CFolder *folder)
+{
+	size_t i;
+
+	if (folder == NULL || folder->parent == NULL) return NULL;
+	for (i = 0; i < m_layoutNodes.size(); i++) {
+		if (m_layoutNodes[i].source == folder->parent
+			&& m_layoutNodes[i].index == folder->parentindex)
+			return &m_layoutNodes[i];
+	}
+	return NULL;
+}
+
+void CFolderView::ZoomToFolder(CFolder *target)
+{
+	CFolderTree *doc = (CFolderTree *)GetDocument();
+	int savedAnimatedZoom;
+	CFolder *step;
+	const TreemapNode *node;
+
+	if (target == NULL || doc == NULL) return;
+	if (target == doc->GetRoot() || target->parent == NULL) {
+		ZoomFull();
+		return;
+	}
+
+	// The whole walk counts as one history step.
+	if (!m_zoomNavigating) {
+		m_zoomBack.push_back(rootfolder);
+		m_zoomForward.clear();
+	}
+
+	// Walk down from the current zoom root to the target one level at a
+	// time.  Every ZoomIn re-lays-out the view, making the next level's
+	// nodes available to find in m_layoutNodes.  Suppress the zoom
+	// animation for the duration of the chain so a deep target doesn't
+	// play a cartoon of every intermediate hop.
+	savedAnimatedZoom = theApp.m_settings.animated_zoom;
+	theApp.m_settings.animated_zoom = 0;
+
+	while (rootfolder != target) {
+		// Find the ancestor of the target that is a direct child entry of
+		// the currently zoomed folder.
+		step = target;
+		while (step != NULL && step->parent != rootfolder)
+			step = step->parent;
+		if (step == NULL) break;
+		node = NodeForFolder(step);
+		if (node == NULL) break;
+		ZoomIn(node);
+	}
+
+	theApp.m_settings.animated_zoom = savedAnimatedZoom;
+
+	if (rootfolder == target) {
+		node = NodeForFolder(target);
+		if (node != NULL) SelectFolder(node);
+	}
+}
+
+bool CFolderView::HiddenFilter(const void *context, CFolder *folder, ui32 index)
+{
+	const CFolderView *view = (const CFolderView *)context;
+	if (view == NULL) return(FALSE);
+	return view->m_hiddenEntries.count(std::make_pair(folder, index)) != 0;
+}
+
+void CFolderView::HideSelection(void)
+{
+	if (selected == NULL || selected->source == NULL || selected->index == (ui32)-1)
+		return;
+
+	m_hiddenEntries.insert(std::make_pair(selected->source, selected->index));
+	OnUpdate(GetDocument());
 }
 
 void CFolderView::ShowFreeSpace(BOOL shown)

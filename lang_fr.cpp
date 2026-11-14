@@ -39,8 +39,8 @@ Lang LangFr = {
 	L"D'accord", L"Annul",
 	L"octets", L"Ko", L"Mo", L"Go",
 	L"<l'Espace Libre: %d,%d%%>",
-	L"&Vrombir", L"&Démarrer", L"Voir &Tout", L"&Exécuter", L"&Effacer",
-	L"&Ouvrir un Disque...", L"&Rouvrir", L"&Montrer l'Espace Libre",
+	L"&Vrombir", L"&Démarrer", L"Ajuster à l'Écran\tMaj+Z", L"Ouvrir\tCtrl+O", L"Supprimer\tSuppr",
+	L"&Ouvrir un Disque...", L"Rafraîchir\tMaj+F5", L"&Montrer l'Espace Libre",
 	L"%lu,%01lu%%", L"%lu,%01lu %s",
 	L"Total", L"Libre", L"Fichiers Totals:", L"Dossiers Totals:", L"Fichiers Trouvés:", L"Dossiers Trouvés:",
 	',', '.',
@@ -57,7 +57,7 @@ Lang LangFr = {
 	L"Auto-Rouvrir à Effacer", L"Pas de Command «Effacer»",
 	L"Vrombir Animé", L"Souvenir Position du Window",
 	L"Montrer les Boites «Rollovers»",
-	L"Properties...",
+	L"Propriétés\tAlt+Entrée",
 	L"L'analyse n'a pas pu aboutir (erreur Windows %lu).",
 	L"Analyse incomplète : %llu dossiers n'ont pas pu être entièrement analysés (première erreur Windows %lu). Les tailles peuvent être sous-estimées.",
 	L"Analyse terminée avec %llu dossiers ignorés. Les tailles peuvent être sous-estimées.",
@@ -66,4 +66,43 @@ Lang LangFr = {
 	L"%llu dossiers ont été ignorés ; %llu chemins sont affichés.",
 	L"Copier les chemins",
 	L"Indisponible (estimation)",
+	L"&Connecter un Lecteur Réseau...", L"&Déconnecter un Lecteur Réseau...",
+	L"SpaceMonger : Mode d'Urgence",
+	L"Une erreur s'est produite au démarrage de SpaceMonger et votre"
+		L" configuration enregistrée semble endommagée.\n\n"
+		L"Oui :  Continuer en Mode d'Urgence avec les réglages par défaut"
+		L" (aucune modification ne sera enregistrée).\n"
+		L"Non :  Fermer SpaceMonger.",
+	L" (Mode d'Urgence)",
+	L"Option de ligne de commande non reconnue ou invalide :\n«%s»\n\n"
+		L"Lancez SpaceMonger avec --help pour l'aide.",
+	L"Ligne de Commande SpaceMonger",
+	L"Usage :  spacemonger [options] [chemin]\n\n"
+		L"Options :\n"
+		L"  -c, --config FICHIER  Enregistrer les réglages dans FICHIER au\n"
+		L"                        lieu du registre ou de SpaceMonger.ini.\n"
+		L"  --maximized           Démarrer avec la fenêtre agrandie.\n"
+		L"  --minimized           Démarrer avec la fenêtre réduite.\n"
+		L"  --hidden              Démarrer avec la fenêtre cachée.\n"
+		L"  -h, --help            Afficher cette aide et quitter.\n\n"
+		L"Si un chemin est donné, SpaceMonger analysera immédiatement le\n"
+		L"disque ou le dossier qu'il désigne.",
+	L"SpaceMonger n'a pas pu analyser le chemin «%s».",
+	L"Lecteurs", L"Arbre de Dossiers", L"Favoris", L"Récents",
+	L"&Ajouter l'emplacement actuel", L"&Retirer", L"&Retirer",
+	L"Zoom sur le Contenant\t/", L"Zoom Arrière\t[", L"Zoom Avant\t]",
+	L"Ouvrir le Contenant", L"Ouvrir dans le Bloc-notes", L"Masquer\tH",
+	L"Copier/Déplacer...\tC", L"Analyser le Dossier", L"Copier les Noms vers le Presse-papiers",
+	L"Copier la sélection vers le dossier choisi ?\n\nOui = Copier\nNon = Déplacer\nAnnuler = Abandonner",
+	L"Curseur : sélectionner fichiers et dossiers",
+	L"Zoom sur Région : tracer un rectangle sur un dossier",
+	L"Zoom Complet", L"Zoom Plus",
+	L"Pas encore implémenté",
+	L"Zoom Arrière", L"Zoom Avant", L"Rafraîchir",
+	L"Montrer l'espace non analysé — G", L"Montrer l'espace libre — F",
+	L"Carte Physique : organiser les fichiers par espace utilisé",
+	L"Carte Logique : organiser les fichiers par leur taille apparente",
+	L"Carte Union : afficher chaque fichier exactement pareil",
+	L"Carte Log : afficher chaque fichier presque pareil, mais les gros un peu plus grands",
+	L"Carte Dossiers : afficher les dossiers grands et les fichiers petits",
 };

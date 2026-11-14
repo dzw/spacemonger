@@ -486,6 +486,129 @@ static int test_unsorted_input_matches_finalized_layout()
 	return 1;
 }
 
+// The original's Hide command excludes entries from the layout; the
+// remaining entries rescale to fill the space.
+struct HideByName {
+	const wchar_t *name;
+	static bool thunk(const void *context, CFolder *folder, ui32 index) {
+		const HideByName *self = (const HideByName *)context;
+		return folder->names[index] != nullptr
+			&& wcscmp(folder->names[index], self->name) == 0;
+	}
+};
+
+static int test_hidden_entries_are_excluded_and_rescale()
+{
+	CStringArena arena;
+	CFolder root;
+	root.AddFileWithArena(arena, L"big.txt", 7, 9000, 9000, 0);
+	root.AddFileWithArena(arena, L"gone.txt", 8, 1000, 1000, 0);
+	root.AddFileWithArena(arena, L"small.txt", 9, 1000, 1000, 0);
+	root.Finalize();
+
+	TreemapConfig config;
+	config.dpi = 96;
+
+	// Without hiding, three entries are laid out.
+	std::vector<TreemapNode> nodes;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 3);
+
+	// Hide "gone.txt": two entries remain and share the full area.
+	HideByName hide{ L"gone.txt" };
+	config.hiddenFilter = HideByName::thunk;
+	config.hiddenContext = &hide;
+
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	for (const auto &n : nodes) {
+		CHECK(n.name != nullptr);
+		CHECK(wcscmp(n.name, L"gone.txt") != 0);
+	}
+	// "big.txt" (9000 of the visible 10000) takes 90% of the width.
+	CHECK(wcscmp(nodes[0].name, L"big.txt") == 0);
+	CHECK(nodes[0].w == 720);
+
+	// Clearing the filter brings the hidden entry back.
+	config.hiddenFilter = nullptr;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 3);
+
+	return 1;
+}
+
+// The five map modes change the metric entries are sized by; offsetX shifts
+// every node right (the left toolbar strip); showUnscanned=FALSE drops the
+// |unavailable block from the layout.
+static bool HideNameThunk(const void *context, CFolder *folder, ui32 index) {
+	const wchar_t *name = (const wchar_t *)context;
+	return folder->names[index] != nullptr
+		&& wcscmp(folder->names[index], name) == 0;
+}
+
+static int test_size_modes_and_offsets()
+{
+	CStringArena arena;
+	CFolder root;
+	// Apparent 8000 vs 800; allocated the other way around.
+	root.AddFileWithArena(arena, L"a.txt", 5, 8000, 800, 0);
+	root.AddFileWithArena(arena, L"b.txt", 5, 800, 8000, 0);
+	root.Finalize();
+
+	std::vector<TreemapNode> nodes;
+	TreemapConfig config;
+	config.dpi = 96;
+
+	// Logical: a.txt dominates (8000 of 8800).
+	config.sizemode = SIZEMODE_LOGICAL;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	CHECK(wcscmp(nodes[0].name, L"a.txt") == 0);
+	CHECK(nodes[0].w == 800 * 8000 / 8800);
+
+	// Physical: b.txt dominates (allocated 8000 of 8800).
+	config.sizemode = SIZEMODE_PHYSICAL;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	CHECK(wcscmp(nodes[0].name, L"b.txt") == 0);
+	CHECK(nodes[0].w == 800 * 8000 / 8800);
+
+	// Union: every file the same size -> equal halves.
+	config.sizemode = SIZEMODE_UNION;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	CHECK(nodes[0].w == 400 && nodes[1].w == 400);
+
+	// Folder mode: files are tiny but still visible -> equal halves here too.
+	config.sizemode = SIZEMODE_FOLDER;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	CHECK(nodes[0].w == 400);
+
+	// offsetX shifts every node right without changing sizes.
+	config.sizemode = SIZEMODE_LOGICAL;
+	config.offsetX = 50;
+	TreemapEngine::ComputeLayout(0, 0, 900, 600, &root, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	for (const auto &n : nodes) CHECK(n.x >= 50);
+
+	// showUnscanned=FALSE drops the |unavailable block from the layout.
+	CFolder part;
+	part.AddFileWithArena(arena, L"file.txt", 8, 1000, 1000, 0);
+	part.AddFileWithArena(arena, L"|unavailable", 12, 500, 500, 0);
+	part.Finalize();
+	config.offsetX = 0;
+	config.showUnscanned = TRUE;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &part, 0, config, nodes);
+	CHECK(nodes.size() == 2);
+	config.showUnscanned = FALSE;
+	TreemapEngine::ComputeLayout(0, 0, 800, 600, &part, 0, config, nodes);
+	CHECK(nodes.size() == 1);
+	CHECK(wcscmp(nodes[0].name, L"file.txt") == 0);
+
+	return 1;
+}
+
 int main()
 {
 	if (!test_null_and_empty_folder()) return 1;
@@ -502,6 +625,8 @@ int main()
 	if (!test_extreme_bias_and_density_filtering()) return 1;
 	if (!test_subthreshold_placeholder_depth_and_bounds()) return 1;
 	if (!test_unsorted_input_matches_finalized_layout()) return 1;
+	if (!test_size_modes_and_offsets()) return 1;
+	if (!test_hidden_entries_are_excluded_and_rescale()) return 1;
 
 	printf("Treemap_test passed successfully.\n");
 	return 0;

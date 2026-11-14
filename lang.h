@@ -39,6 +39,21 @@ struct Lang {
 	const wchar_t *scan_failed_format, *scan_partial_format, *scan_partial_notice_format;
 	const wchar_t *scan_partial_button_format, *scan_details_title;
 	const wchar_t *scan_details_summary_format, *scan_details_copy, *scan_unavailable;
+	const wchar_t *mapdrive, *disconnectdrive;
+	const wchar_t *emergency_title, *emergency_message, *emergency_title_suffix;
+	const wchar_t *cmdline_error_format;
+	const wchar_t *usage_title, *usage_text;
+	const wchar_t *scan_path_error_format;
+	const wchar_t *sidebar_drives, *sidebar_foldertree, *sidebar_favorites, *sidebar_recent;
+	const wchar_t *favorites_add, *favorites_remove, *recent_remove;
+	const wchar_t *zoomcontainer, *zoomback, *zoomforward;
+	const wchar_t *opencontainer, *opennotepad, *hide, *copymove;
+	const wchar_t *scanfolder, *copynames;
+	const wchar_t *copymove_prompt;
+	const wchar_t *tip_cursor, *tip_zoomregion, *tip_deferred, *tip_zoomout;
+	const wchar_t *tip_zoomfull, *tip_zoomin;
+	const wchar_t *tip_down, *tip_refresh, *tip_unscanned, *tip_freespace;
+	const wchar_t *map_physical, *map_logical, *map_union, *map_log, *map_folder;
 };
 
 struct LangEntry {

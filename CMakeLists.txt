@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SpaceMonger VERSION 1.4.4 LANGUAGES CXX RC)
+project(SpaceMonger VERSION 1.5.0 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,6 +29,11 @@ set(SPACEMONGER_SOURCES
   ScanDetailsDialog.cpp
   ScanAccounting.h
   AsyncScanEngine.cpp
+  CmdLine.h
+  CrashLog.h
+  PathList.h
+  Settings.h
+  WinDpi.h
   DriveDialog.cpp
   DiskUsage.cpp
   Folder.cpp
@@ -41,7 +46,11 @@ set(SPACEMONGER_SOURCES
   lang_fr.cpp
   Mainfrm.cpp
   PathUtil.cpp
+  ScanStatusBar.cpp
+  ScanStatusBar.h
   SetupDlg.cpp
+  Sidebar.cpp
+  Sidebar.h
   SpaceMonger.cpp
   StdAfx.cpp
   TipWnd.cpp
@@ -60,9 +69,11 @@ set_property(TARGET SpaceMonger PROPERTY VS_GLOBAL_UseOfMfc "Static")
 # app ("side-by-side configuration is incorrect").
 set_property(TARGET SpaceMonger PROPERTY VS_DPI_AWARE "OFF")
 target_include_directories(SpaceMonger PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(SpaceMonger PRIVATE WIN32 _WINDOWS UNICODE _UNICODE)
+target_compile_definitions(SpaceMonger PRIVATE WIN32 _WINDOWS UNICODE _UNICODE SM_VERSION=\"1.5.0\")
 target_compile_options(SpaceMonger PRIVATE /W3 /EHsc /utf-8)
 target_precompile_headers(SpaceMonger PRIVATE Stdafx.h)
+# Map/Disconnect Network Drive dialogs (the original 2.1 imported MPR.dll for these).
+target_link_libraries(SpaceMonger PRIVATE mpr)
 set_source_files_properties(PathUtil.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(AsyncScanEngine.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(Folder.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
@@ -263,3 +274,49 @@ add_test(NAME Treemap_test COMMAND Treemap_test)
 
 # Bound concurrency regressions in CI as well as local CTest runs.
 set_tests_properties(AsyncScan_test DiskUsage_test PROPERTIES TIMEOUT 60)
+
+add_executable(CmdLine_test
+  tests/CmdLine_test.cpp
+)
+target_include_directories(CmdLine_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(CmdLine_test PRIVATE WIN32 _WINDOWS UNICODE _UNICODE)
+target_compile_options(CmdLine_test PRIVATE /W3 /EHsc)
+target_link_libraries(CmdLine_test PRIVATE user32)
+set_target_properties(CmdLine_test PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+add_test(NAME CmdLine_test COMMAND CmdLine_test)
+
+add_executable(SettingsStore_test
+  tests/SettingsStore_test.cpp
+)
+target_include_directories(SettingsStore_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(SettingsStore_test PRIVATE WIN32 _WINDOWS UNICODE _UNICODE)
+target_compile_options(SettingsStore_test PRIVATE /W3 /EHsc)
+set_target_properties(SettingsStore_test PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+add_test(NAME SettingsStore_test COMMAND SettingsStore_test)
+
+add_executable(PathList_test
+  tests/PathList_test.cpp
+)
+target_include_directories(PathList_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(PathList_test PRIVATE WIN32 _WINDOWS UNICODE _UNICODE)
+target_compile_options(PathList_test PRIVATE /W3 /EHsc)
+set_target_properties(PathList_test PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+add_test(NAME PathList_test COMMAND PathList_test)
+
+add_executable(CrashLog_test
+  tests/CrashLog_test.cpp
+)
+target_include_directories(CrashLog_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(CrashLog_test PRIVATE WIN32 _WINDOWS UNICODE _UNICODE SM_VERSION=\"1.5.0\")
+target_compile_options(CrashLog_test PRIVATE /W3 /EHsc)
+target_link_libraries(CrashLog_test PRIVATE user32)
+set_target_properties(CrashLog_test PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+add_test(NAME CrashLog_test COMMAND CrashLog_test)

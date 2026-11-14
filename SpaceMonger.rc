@@ -33,7 +33,7 @@ FONT 8, "MS Sans Serif"
 BEGIN
     DEFPUSHBUTTON   "",IDOK,105,169,50,14
     ICON            ID_SPACEMONGER,IDC_STATIC,7,9,20,20
-    LTEXT           "SpaceMonger Version 1.4.4",IDC_STATIC,37,9,95,10
+    LTEXT           "SpaceMonger Version 1.5.0",IDC_STATIC,37,9,95,10
     LTEXT           "Copyright (C) 1998, 1999, 2000 by Sean Werkema",
                     IDC_STATIC,37,18,168,8
     LTEXT           "",IDC_STATIC_MAINTAINER,37,28,216,9
@@ -56,22 +56,6 @@ BEGIN
     CONTROL         "",IDC_DRIVE_LIST,"SysListView32",LVS_SINGLESEL | 
                     LVS_SORTASCENDING | LVS_AUTOARRANGE | WS_BORDER | 
                     WS_TABSTOP,7,5,207,139
-END
-
-IDD_SCAN_DIALOG DIALOGEX 0, 0, 250, 54
-STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_3DLOOK | WS_POPUP | WS_VISIBLE | 
-    WS_CAPTION
-EXSTYLE WS_EX_TOOLWINDOW
-FONT 8, "MS Sans Serif"
-BEGIN
-    PUSHBUTTON      "",IDCANCEL,203,24,40,14
-    LTEXT           "",IDC_STATIC_FILESFOUND,103,21,66,8
-    LTEXT           "",IDC_STATIC_FOLDERSFOUND,103,30,66,8
-    LTEXT           "",IDC_PATH,7,4,236,9
-    LTEXT           "0",IDC_FILES,171,21,30,8
-    LTEXT           "0",IDC_FOLDERS,171,30,30,8
-    CONTROL         "",IDC_LOAD_PROGRESS,"msctls_progress32",WS_BORDER,7,44,
-                    236,6
 END
 
 IDD_SETTINGS DIALOG DISCARDABLE  0, 0, 280, 213
@@ -173,14 +157,6 @@ BEGIN
         BOTTOMMARGIN, 163
     END
 
-    IDD_SCAN_DIALOG, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 243
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 50
-    END
-
     IDD_SETTINGS, DIALOG
     BEGIN
         LEFTMARGIN, 6
@@ -226,6 +202,27 @@ END
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
 ID_SPACEMONGER          ICON    DISCARDABLE     "res\\SpaceMonger.ico"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Accelerator
+//
+
+IDR_ACCELERATORS ACCELERATORS DISCARDABLE
+BEGIN
+    "Z",            ID_VIEW_ZOOM_FULL,      VIRTKEY, SHIFT, NOINVERT
+    VK_F5,          ID_FILE_REFRESH,        VIRTKEY, SHIFT, NOINVERT
+    "/",            ID_VIEW_ZOOMCONTAINER,  ASCII, NOINVERT
+    "[",            ID_VIEW_ZOOM_BACK,      ASCII, NOINVERT
+    "]",            ID_VIEW_ZOOM_FORWARD,   ASCII, NOINVERT
+    "O",            ID_FILE_RUN,            VIRTKEY, CONTROL, NOINVERT
+    "H",            ID_FILE_HIDE,           ASCII, NOINVERT
+    "C",            ID_FILE_COPYMOVE,       ASCII, NOINVERT
+    VK_DELETE,      ID_FILE_DELETE,         VIRTKEY, NOINVERT
+    VK_RETURN,      ID_FILE_PROPERTIES,     VIRTKEY, ALT, NOINVERT
+    "G",            ID_VIEW_UNSCANNED,      ASCII, NOINVERT
+    "F",            ID_VIEW_FREE,           ASCII, NOINVERT
+END
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -276,10 +273,6 @@ END
 // Bitmap
 //
 
-IDB_SCAN1               BITMAP  DISCARDABLE     "res\\scan1.bmp"
-IDB_SCAN2               BITMAP  DISCARDABLE     "res\\scan2.bmp"
-IDB_SCAN3               BITMAP  DISCARDABLE     "res\\scan3.bmp"
-IDB_SCAN4               BITMAP  DISCARDABLE     "res\\scan4.bmp"
 IDR_TOOLBAR_EN          BITMAP  DISCARDABLE     "res\\toolbar_en.bmp"
 IDR_TOOLBAR_FR          BITMAP  DISCARDABLE     "res\\toolbar_fr.bmp"
 
@@ -290,8 +283,8 @@ IDR_TOOLBAR_FR          BITMAP  DISCARDABLE     "res\\toolbar_fr.bmp"
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,4,4,0
- PRODUCTVERSION 1,4,4,0
+ FILEVERSION 1,5,0,0
+ PRODUCTVERSION 1,5,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -309,14 +302,14 @@ BEGIN
             VALUE "Comments", "Visit https://andedammen.dk/spacemonger for the latest version\0"
             VALUE "CompanyName", "65 Systems\0"
             VALUE "FileDescription", "SpaceMonger Program File\0"
-            VALUE "FileVersion", "1, 4, 4, 0\0"
+            VALUE "FileVersion", "1, 5, 0, 0\0"
             VALUE "InternalName", "SpaceMonger\0"
             VALUE "LegalCopyright", "Copyright (C) 1997-2000 Sean Werkema, (C) 2026 Johnny J. Andersen\0"
             VALUE "LegalTrademarks", "\0"
             VALUE "OriginalFilename", "SpaceMonger.exe\0"
             VALUE "PrivateBuild", "\0"
             VALUE "ProductName", "SpaceMonger\0"
-            VALUE "ProductVersion", "1, 4, 4, 0\0"
+            VALUE "ProductVersion", "1, 5, 0, 0\0"
             VALUE "SpecialBuild", "\0"
         END
     END

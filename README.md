@@ -21,6 +21,48 @@ unreadable or depth-limited subtrees produce a non-modal partial-result notice.
 Partial whole-drive scans also show an “Unavailable (estimate)” treemap block
 for the unaccounted volume-used space.
 
+## Command line and portable mode
+
+### Sidebar
+
+The main window has the original's left sidebar with four vertical tabs:
+
+- **Drives**: every ready drive with its shell name and icon; single click
+  scans it.
+- **Folder Tree**: the scanned tree; selecting a folder zooms the treemap
+  there.
+- **Favorites**: right-click to add the current location or remove entries.
+- **Recent**: the last ten successful scans; click to rescan.
+
+Favorites and Recent persist with the other settings (registry or roving INI).
+
+### Command line
+
+Features recovered from the original Sixty-Five SpaceMonger 2.1 binary and
+reimplemented for this project (see BACKLOG.md for the analysis notes):
+
+```
+spacemonger [options] [path]
+
+  -c, --config FILE     Store settings in FILE instead of the registry or
+                        the default SpaceMonger.ini.
+  --maximized           Start with the main window maximized.
+  --minimized           Start with the main window minimized.
+  --hidden              Start with the main window hidden.
+  -h, --help            Display a help dialog and exit.
+```
+
+A trailing path (drive root, folder, or network share) is scanned
+immediately after startup. Settings live in the registry by default; if a
+`SpaceMonger.ini` sits next to the executable, the program switches to
+roving (portable) mode and keeps all settings in that file instead — copy
+the folder to a USB drive and it will not touch the host machine's registry.
+If the stored configuration is damaged at startup, the program offers the
+original's Emergency Mode: continue with default settings (nothing is
+saved), or exit. Unhandled exceptions write a diagnostic `crash.log`
+beside the executable (falling back to %TEMP%), like the original's
+anticrash.dll but with accurate OS version reporting.
+
 Historical implementation records:
 
 - [Treemap design](docs/superpowers/specs/2026-08-15-treemap-layout-engine-design.md)

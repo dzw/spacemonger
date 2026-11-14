@@ -1,6 +1,34 @@
 #include "TreemapLayout.h"
 #include <windows.h>
 #include <algorithm>
+#include <math.h>
+
+// Per-entry size for the active map mode.  Layout only: title bars and
+// tooltips read the raw arrays themselves.  All modes keep entries visible
+// (sizes clamp to at least 1) except Logical, whose zero-size entries
+// already vanish in the split loop (matching the historical behavior).
+static si64 EntrySize(CFolder *folder, ui32 index, const TreemapConfig &config)
+{
+	si64 size;
+
+	switch (config.sizemode) {
+	case SIZEMODE_PHYSICAL:
+		size = (si64)folder->actualsizes[index];
+		if (size <= 0) size = 1;
+		return size;
+	case SIZEMODE_UNION:
+		return 1;
+	case SIZEMODE_LOG:
+		size = (si64)folder->sizes[index];
+		if (size < 1) size = 1;
+		return (si64)(log((double)size) + 1.0);
+	case SIZEMODE_FOLDER:
+		if (folder->children[index] != nullptr) return (si64)folder->sizes[index];
+		return 1;
+	default:
+		return (si64)folder->sizes[index];
+	}
+}
 
 void TreemapEngine::GetMinDimensions(int density, int dpi, int &outHMin, int &outVMin)
 {
@@ -26,7 +54,8 @@ void TreemapEngine::GetMinDimensions(int density, int dpi, int &outHMin, int &ou
 static void AddNode(
 	std::vector<TreemapNode> &nodes,
 	CFolder *source, ui32 index,
-	si32 depth, si16 x, si16 y, si16 w, si16 h, ui32 flags)
+	si32 depth, si16 x, si16 y, si16 w, si16 h, ui32 flags,
+	const TreemapConfig &config)
 {
 	TreemapNode node;
 	wchar_t c = 0;
@@ -49,7 +78,7 @@ static void AddNode(
 	node.flags = flags;
 	node.source = source;
 	node.index = index;
-	node.x = x;
+	node.x = (si16)(x + config.offsetX);
 	node.y = y;
 	node.w = w;
 	node.h = h;
@@ -86,10 +115,15 @@ static void SizeFolders(
 	// in descending order. Overall, this is a greedy algorithm,
 	// so it should produce fairly good results.
 	for (largest = 0; largest < numindices; largest++) {
-		bignum = (si64)folder->sizes[index[largest]];
+		bignum = EntrySize(folder, (ui32)index[largest], config);
 		if (folder->names[index[largest]] != nullptr
 			&& folder->names[index[largest]][0] == L'<'
 			&& !config.showFreeSpace) {
+			bignum = 0;
+		}
+		if (folder->names[index[largest]] != nullptr
+			&& folder->names[index[largest]][0] == L'|'
+			&& !config.showUnscanned) {
 			bignum = 0;
 		}
 		if (bignum != 0) {
@@ -142,7 +176,8 @@ static void SizeFolders(
 		if (w1 > hmin && h1 > vmin) {
 			AddNode(outNodes, folder, index[0],
 				depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1,
-				(folder->children[index[0]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE));
+				(folder->children[index[0]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
+				config);
 			if (folder->children[index[0]] != nullptr) {
 				ComputeLayoutInternal(x1 + 3, y1 + 12, w1 - 6, h1 - 15,
 					folder->children[index[0]], depth + 1, config, hmin, vmin, outNodes);
@@ -150,7 +185,7 @@ static void SizeFolders(
 		} else {
 			// Sub-threshold region: emit a depth-colored placeholder block so
 			// dense folders keep the classic "filled" texture.
-			AddNode(outNodes, folder, (ui32)-1, depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1, TREEMAP_FLAG_NONE);
+			AddNode(outNodes, folder, (ui32)-1, depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1, TREEMAP_FLAG_NONE, config);
 		}
 	}
 
@@ -161,13 +196,14 @@ static void SizeFolders(
 		if (w2 > hmin && h2 > vmin) {
 			AddNode(outNodes, folder, index[numlist1],
 				depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2,
-				(folder->children[index[numlist1]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE));
+				(folder->children[index[numlist1]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
+				config);
 			if (folder->children[index[numlist1]] != nullptr) {
 				ComputeLayoutInternal(x2 + 3, y2 + 12, w2 - 6, h2 - 15,
 					folder->children[index[numlist1]], depth + 1, config, hmin, vmin, outNodes);
 			}
 		} else {
-			AddNode(outNodes, folder, (ui32)-1, depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2, TREEMAP_FLAG_NONE);
+			AddNode(outNodes, folder, (ui32)-1, depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2, TREEMAP_FLAG_NONE, config);
 		}
 	}
 }
@@ -182,18 +218,28 @@ static void ComputeLayoutInternal(
 {
 	if (folder == nullptr || folder->cur == 0 || w <= 0 || h <= 0) return;
 
-	std::vector<int> indices(folder->cur);
-	for (unsigned int i = 0; i < folder->cur; i++) indices[i] = (int)i;
+	// Hidden entries (the original's Hide command) are excluded up front, so
+	// the remaining entries rescale to fill the space.
+	std::vector<int> indices;
+	indices.reserve(folder->cur);
+	for (unsigned int i = 0; i < folder->cur; i++) {
+		if (config.hiddenFilter != nullptr
+			&& config.hiddenFilter(config.hiddenContext, folder, (ui32)i))
+			continue;
+		indices.push_back((int)i);
+	}
+	if (indices.empty()) return;
 
 	// The greedy split in SizeFolders assumes sizes in descending order.
 	// Finalized trees are already sorted, but live scan trees are in
 	// insertion order; stable_sort keeps finalized layouts unchanged.
-	std::stable_sort(indices.begin(), indices.end(), [folder](int a, int b) {
-		return folder->sizes[a] > folder->sizes[b];
+	std::stable_sort(indices.begin(), indices.end(),
+		[folder, &config](int a, int b) {
+		return EntrySize(folder, (ui32)a, config) > EntrySize(folder, (ui32)b, config);
 	});
 
 	std::vector<int> scratch(folder->cur);
-	SizeFolders(x, y, w, h, folder, indices.data(), scratch.data(), (int)folder->cur, depth, config, hmin, vmin, outNodes);
+	SizeFolders(x, y, w, h, folder, indices.data(), scratch.data(), (int)indices.size(), depth, config, hmin, vmin, outNodes);
 }
 
 void TreemapEngine::ComputeLayout(

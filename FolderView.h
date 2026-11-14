@@ -4,7 +4,16 @@
 #include "FolderTree.h"
 #include "TipWnd.h"
 #include "TreemapLayout.h"
+
+#ifdef bool
+#pragma push_macro("bool")
+#undef bool
+#endif
 #include <vector>
+#include <set>
+#ifdef bool
+#pragma pop_macro("bool")
+#endif
 
 typedef TreemapNode CDisplayFolder;
 
@@ -29,7 +38,20 @@ public:
 	void ZoomIn(const TreemapNode *folder);
 	void ZoomOut(void);
 	void ZoomFull(void);
+	void ZoomToFolder(CFolder *target);
+	void ZoomBack(void);
+	void ZoomForward(void);
+	BOOL HasZoomBack(void);
+	BOOL HasZoomForward(void);
+	void HideSelection(void);
 	void ShowFreeSpace(BOOL show);
+
+	// Left toolbar strip (original 2.1): painted inside this view.
+	int GetBarWidth(void);
+	void SetMapMode(int mode);
+	void SetShowUnscanned(BOOL shown);
+	BOOL IsUnscannedShown(void) { return showunscanned; }
+	void SetToolMode(int mode);
 
 	inline bool IsAnythingOpen(void)
 		{ return rootfolder != NULL; }
@@ -57,6 +79,8 @@ protected:
 	//{{AFX_MSG(CFolderView)
 	afx_msg void OnSize(UINT nType, int cx, int cy);
 	afx_msg void OnLButtonDown(UINT flags, CPoint point);
+	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
+	afx_msg void OnCaptureChanged(CWnd *pWndLast);
 	afx_msg void OnLButtonDblClk(UINT flags, CPoint point);
 	afx_msg void OnRButtonUp(UINT flags, CPoint point);
 	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
@@ -74,6 +98,14 @@ public:
 	virtual void OnUpdate(CFreeDoc *doc);
 
 protected:
+	const TreemapNode *NodeForFolder(CFolder *folder);
+	static bool HiddenFilter(const void *context, CFolder *folder, ui32 index);
+	void DrawTreemapBar(CDC *pDC);
+	BOOL HitTestBarButton(CPoint point, int *btnOut);
+	void HandleBarButton(int btn);
+	void SetupBarTip(int btn, CPoint point);
+	void MinimalRectOn(CDC *dc, const CRect &rect);
+	void MinimalRectOff(CDC *dc, const CRect &rect);
 	void MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOOL selected);
 	void AnimateBox(const CRect &start, const CRect &end);
 	void SetupInfoTip(const TreemapNode *cur);
@@ -91,6 +123,20 @@ protected:
 	// Owns the name strings referenced by live-scan layout nodes, so the
 	// nodes outlive the scan engine's arenas (e.g. on a cancelled scan).
 	std::vector<std::wstring> m_liveNameStorage;
+	// Zoom history for Zoom Back / Zoom Forward (original 2.1 navigation).
+	std::vector<CFolder *> m_zoomBack, m_zoomForward;
+	BOOL m_zoomNavigating;
+	// Entries hidden by the Hide command: (parent folder, entry index).
+	// Cleared when a new tree is set; a rescan rebuilds the tree anyway.
+	std::set<std::pair<CFolder *, ui32>> m_hiddenEntries;
+	// Left toolbar strip state (original 2.1).
+	int m_toolmode;			// 0 cursor, 1 zoom-region, 2-4 deferred tools
+	BOOL m_dragging;		// zoom-region rubber band in progress
+	CPoint m_dragStart, m_dragLast;
+	CTipWnd m_bartip;
+	BOOL m_barTipShown;
+	int mapmode;			// SIZEMODE_* (persisted)
+	BOOL showunscanned;		// Show the |unscanned block (persisted)
 	CTipWnd m_infotipwnd;
 	CTipWnd m_nametipwnd;
 	const TreemapNode *lastcur;

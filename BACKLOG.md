@@ -39,6 +39,44 @@ incremental modernization rather than a full rewrite.
 - [ ] Resolve existing x64 conversion warnings in DriveDialog.cpp and Freedoc.cpp.
 - [ ] Verify failed/partial-scan dialogs, cancellation, and mixed-DPI behavior interactively.
 
+## Recovered From The Original 2.1 Binary (2026-11-14)
+
+Behavioral analysis of the original Sixty-Five SpaceMonger 2.1 binary (SHA-256
+`1052ab5a75743d8a6ce3d28bcfb2b0043457e5fe0b5ceb4b91449e39138613c4`, VC6, build
+20060908) produced the following additions, all traceable to observations in
+the shipped binary:
+
+- [x] **Command line**: the original's embedded usage text documents
+      `spacemonger [options] [path]` with a config-file option and window
+      show-state options. Reimplemented as a pure parser (`CmdLine.h`) with
+      `--maximized/--minimized/--hidden`, `-c/--config FILE`, `--help`, and an
+      immediate-scan positional path. Partially advances the folder/UNC
+      scanning item below: any path (folder or share) can now be scanned, but
+      there is still no interactive folder picker.
+- [x] **Roving (portable) mode**: the original's install.txt documents a
+      marker-file switch between installed and roving modes. Reimplemented
+      with the same outcome: a `SpaceMonger.ini` next to the executable (or
+      `--config FILE`) moves settings from the registry into that file, with
+      no change to the single-file distribution constraint. INI store and
+      validation covered by `SettingsStore_test`.
+- [x] **Emergency Mode**: original strings ("SpaceMonger is starting in
+      Emergency Mode", "There was an error while starting SpaceMonger")
+      describe a safe-mode offer at startup. Reimplemented: when three or more
+      stored settings fields are invalid, the program offers "continue with
+      default settings (nothing is saved)" or exit. First launches with no
+      stored configuration never trigger it.
+- [x] **Map/Disconnect Network Drive**: the original 2.1 imported
+      `WNetConnectionDialog`/`WNetDisconnectDialog` from MPR.dll. Both dialogs
+      are now in the treemap context menu.
+- [x] **Crash log**: the original shipped an external `anticrash.dll` whose
+      crash.log we analyzed (an unguarded NULL dereference in the original's
+      HTML help renderer, and its GetVersionEx version lie). Reimplemented
+      standalone in `CrashLog.h`: unhandled exceptions write `crash.log` beside
+      the executable (%TEMP% fallback) with registers, instruction bytes, and
+      stack, using RtlGetVersion for accurate OS reporting. Covered by
+      `CrashLog_test` with a fabricated EXCEPTION_POINTERS replicating the
+      original's crash shape.
+
 ## Recently Completed
 
 - [x] Fix live snapshot ownership on allocation failure and exception paths; add allocation-failure regression coverage.
@@ -88,6 +126,59 @@ incremental modernization rather than a full rewrite.
 
 ## Platform & UI Modernization
 
+- [x] **Left toolbar strip in the treemap + five size-map modes** (2026-11-15)
+      The original 2.1's vertical strip on the treemap's left edge: cursor and
+      zoom-to-region tools (drag a rectangle to zoom into the folder under
+      it), zoom-out, refresh, up/down (zoom out/in), Show unscanned/hidden
+      space (G) and Show free space (F) toggles, and the five map modes as a
+      radio group — Physical (allocated sizes), Logical (apparent sizes),
+      Union (every file equal), Log (logarithmic), Folder (folders large,
+      files small) — implemented as a TreemapConfig size-metric hook so the
+      mode also drives the split ordering. Layout gains config.offsetX so the
+      strip shifts the treemap right. Hand/Search/Grid buttons are drawn
+      grayed pending their features (pan/search/zoom-levels). Map mode and
+      the unscanned toggle persist in the registry and roving INI. Physical
+      mode equals Logical while a scan runs (live sizes fill both arrays).
+- [x] **Interactive treemap during scans + original 2.1 right-click menu** (2026-11-15)
+      Live-scan nodes now carry real tree pointers (top-level entries remapped
+      onto the scan root), so the treemap stays fully interactive while a scan
+      runs: hover, selection (re-resolved by name across live frames), title
+      bar, info tips, and the right-click menu all work mid-scan; tree-mutating
+      commands gray out while scanning and accelerators route through the scan
+      pump. The context menu matches the original 2.1 layout — Zoom To Fit,
+      Refresh, Zoom To Container, Zoom Back/Forward (new zoom-history stacks),
+      Open, Open Container, Open in Notepad, Hide (layout re-partitions around
+      hidden entries via a TreemapConfig filter hook; a rescan restores them),
+      Copy/Move (folder picker + IFileOperation, tree sizes updated on move),
+      Delete, Scan Folder, Copy Names to Clipboard, Properties — plus our
+      drive commands at the bottom, with accelerators Shift-Z, Shift-F5, /,
+      [, ], Ctrl-O, H, C, Del, Alt-Enter via a new accelerator table routed
+      through CSpaceMonger::PreTranslateMessage.
+- [x] **Scan status row (original 2.1 single-line style)** (2026-11-14)
+      Replaced the floating scan-progress dialog with an embedded bottom row
+      in the main frame: classic segmented progress bar on the left, bold
+      "Scanning" plus the current path on the right. The chevron expands a
+      second line with the file/folder counts and a Cancel button; Esc also
+      cancels. `CFolderDialog`, `IDD_SCAN_DIALOG`, and the four scan-animation
+      bitmaps were removed (`m_scan_animation` had no remaining consumer).
+      During a scan the frame itself stays enabled while the view, sidebar,
+      and toolbar are individually disabled, so the row's Cancel button works.
+- [x] **Left Sidebar (Drives / Folder Tree / Favorites / Recent)** (2026-11-14)
+      Rebuilt from the original 2.1 UI: a vertical tab strip docked left of
+      the treemap. Drives lists every ready drive with its shell display name
+      and icon (a click selects, double-click scans — same interaction as the
+      Select Drive dialog); Folder Tree mirrors the scanned tree and
+      zooms the treemap to the selected folder (`CFolderView::ZoomToFolder`);
+      Favorites and Recent are persistent path lists (PathList.h, '|' delimited)
+      stored with the other settings in both the registry and the roving INI.
+      List management is covered by `PathList_test`; UI by
+      `tools/smoke-sidebar.ps1`.
+- [ ] **TreeMap / Statistics main-area tabs** (original 2.1 parity): the
+      original shows TreeMap and Statistics as tabs above the main view. The
+      Statistics view (file-type/size distribution) still needs behavioral
+      analysis of the original binary.
+- [ ] **Location breadcrumb bar** (original 2.1 parity): a path bar under the
+      toolbar showing the current location with a dropdown.
 - [x] **64-bit (x64) and ARM64 Build Support**
       Implemented Win32, x64, and ARM64 build presets and CI builds. CI executes tests on x86/x64; ARM64 currently has build coverage only.
 - [x] **High-DPI Support (Per-Monitor V2) & Classic 3D Character Preservation**

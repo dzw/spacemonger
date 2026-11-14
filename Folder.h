@@ -20,7 +20,6 @@
 #endif
 
 class CFolderTree;
-class CFolderDialog;
 struct CFolder;
 
 wchar_t *SM_ArenaWcsDup(CStringArena& arena, const wchar_t *string, int stringlen);

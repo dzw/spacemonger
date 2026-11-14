@@ -7,6 +7,7 @@
 #include "PathUtil.h"
 #include "ScanAccounting.h"
 #include "Lang.h"
+#include "ScanStatusBar.h"
 #include <cmath>
 
 CFolderTree::CFolderTree()
@@ -14,6 +15,7 @@ CFolderTree::CFolderTree()
 	root = cur = NULL;
 	freespace = usedspace = totalspace = 0;
 	m_path = "";
+	m_scanning = 0;
 }
 
 CFolderTree::~CFolderTree()
@@ -21,17 +23,25 @@ CFolderTree::~CFolderTree()
 	if (root != NULL) delete root;
 }
 
-BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwin)
+BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace)
 {
-	CFolderDialog dialog;
-
 	if (path == "") return 1;
 
-	CMainFrame *frame = (CMainFrame *)theApp.m_mainframe;
-	if (frame != NULL && ::IsWindow(frame->m_hWnd)) frame->ClearScanNotice();
+	// Exposed so command handlers can refuse to re-enter mid-scan.
+	struct ScanningFlag {
+		BOOL &flag;
+		ScanningFlag(BOOL &f) : flag(f) { flag = 1; }
+		~ScanningFlag() { flag = 0; }
+	} scanningGuard(m_scanning);
 
-	dialog.Create(IDD_SCAN_DIALOG, modalwin);
-	dialog.Reset();
+	CMainFrame *frame = (CMainFrame *)theApp.m_mainframe;
+	CScanStatusBar *status = NULL;
+	if (frame != NULL && ::IsWindow(frame->m_hWnd)) {
+		frame->ClearScanNotice();
+		if (::IsWindow(frame->m_scanStatus.m_hWnd)) status = &frame->m_scanStatus;
+	}
+
+	if (status != NULL) status->BeginScan();
 
 	m_path = path;
 	GetSpace(path);
@@ -52,7 +62,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 
 	AsyncScanEngine engine;
 	if (!engine.StartScan(preparedPath, clustersize - 1, aligned)) {
-		dialog.DestroyWindow();
+		if (status != NULL) status->EndScan();
 		return 0;
 	}
 
@@ -63,10 +73,18 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 			if (msg.message == WM_QUIT) {
 				engine.Cancel();
 				engine.WaitForCompletion();
-				dialog.DestroyWindow();
+				if (status != NULL) status->EndScan();
 				::PostQuitMessage((int)msg.wParam);
 				return 0;
 			}
+			// Esc cancels the scan, like the old dialog's Cancel button.
+			if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE
+				&& status != NULL)
+				status->cancelled = 1;
+			// Route accelerator keys through MFC: the raw pump bypasses the
+			// app's normal message loop.
+			if (AfxGetApp() != NULL && AfxGetApp()->PreTranslateMessage(&msg))
+				continue;
 			::TranslateMessage(&msg);
 			::DispatchMessage(&msg);
 		}
@@ -80,7 +98,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 	while (engine.IsScanning()) {
 		if (!pumpMessages()) return 0;
 
-		if (dialog.cancelled) {
+		if (status != NULL && status->cancelled) {
 			engine.Cancel();
 			break;
 		}
@@ -88,7 +106,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 		DWORD now = ::GetTickCount();
 		if (now - last_ui_tick >= 50) {
 			last_ui_tick = now;
-			dialog.UpdateFromProgress(engine.GetProgress(), usedspace);
+			if (status != NULL) status->UpdateFromProgress(engine.GetProgress(), usedspace);
 		}
 
 		if (now - last_render_tick >= 250) {
@@ -115,14 +133,14 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 	engine.RequestStop();
 	while (!engine.IsFinished()) {
 		if (!pumpMessages()) return 0;
-		if (dialog.cancelled) engine.Cancel();
+		if (status != NULL && status->cancelled) engine.Cancel();
 		::Sleep(10);
 	}
 
 	engine.WaitForCompletion();
 	ScanProgress resultProgress = engine.GetProgress();
 
-	if (dialog.cancelled || engine.IsCancelled() || resultProgress.isFailed) {
+	if ((status != NULL && status->cancelled) || engine.IsCancelled() || resultProgress.isFailed) {
 		// The view may still show the last live-scan frame; drop it so a
 		// dead scan's half-built map doesn't linger on screen.
 		CFolderView *fv = (CFolderView *)theApp.m_view;
@@ -134,7 +152,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 		root = cur = NULL;
 		freespace = usedspace = totalspace = 0;
 		m_path = "";
-		dialog.DestroyWindow();
+		if (status != NULL) status->EndScan();
 		if (resultProgress.isFailed) {
 			CString message;
 			message.Format(CurLang->scan_failed_format, resultProgress.firstError);
@@ -149,7 +167,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 		root = cur = NULL;
 		freespace = usedspace = totalspace = 0;
 		m_path = "";
-		dialog.DestroyWindow();
+		if (status != NULL) status->EndScan();
 		return 0;
 	}
 
@@ -159,7 +177,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 	numfolders = finalProgress.numFolders;
 	filespace = finalProgress.bytesScanned;
 
-	dialog.UpdateFromProgress(finalProgress, usedspace);
+	if (status != NULL) status->UpdateFromProgress(finalProgress, usedspace);
 
 	if (includespace
 		&& !root->AddFileWithArena(nameArena, L"<<<<<<<<<<<<<<<<<<<<", 1, freespace, freespace, 0)) {
@@ -168,7 +186,7 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 		root = cur = NULL;
 		freespace = usedspace = totalspace = 0;
 		m_path = "";
-		dialog.DestroyWindow();
+		if (status != NULL) status->EndScan();
 		return 0;
 	}
 
@@ -183,22 +201,18 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace, CWnd *modalwi
 			root = cur = NULL;
 			freespace = usedspace = totalspace = 0;
 			m_path = "";
-			dialog.DestroyWindow();
+			if (status != NULL) status->EndScan();
 			return 0;
 		}
 	}
 
 	root->Finalize();
-	dialog.DestroyWindow();
+	if (status != NULL) status->EndScan();
 	if (resultProgress.isPartial) {
 		if (frame != NULL && ::IsWindow(frame->m_hWnd)) {
 			frame->SetScanNotice(resultProgress.skippedDirectories,
 				resultProgress.firstError, engine.GetSkippedDirectories());
 		}
-	}
-
-	if (modalwin != NULL && ::IsWindow(modalwin->m_hWnd)) {
-		modalwin->SetWindowPos(&CWnd::wndTop, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE);
 	}
 
 	return 1;
@@ -273,96 +287,4 @@ CFolder *CFolderTree::Up(void)
 		return(cur);
 	}
 	return(NULL);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-IMPLEMENT_DYNCREATE(CFolderDialog, CDialog)
-
-BEGIN_MESSAGE_MAP(CFolderDialog, CDialog)
-	//{{AFX_MSG_MAP(CFolderDialog)
-	//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-CFolderDialog::CFolderDialog()
-{
-	cur_frame = 0;
-	cancelled = 0;
-}
-
-CFolderDialog::~CFolderDialog()
-{
-}
-
-void CFolderDialog::OnCancel(void)
-{
-	cancelled = 1;
-	CDialog::OnCancel();
-}
-
-void CFolderDialog::Reset(void)
-{
-	if (!IsWindow(m_hWnd)) return;
-
-	cur_frame = 0;
-	cancelled = 0;
-
-	SetWindowText(CurLang->scanning);
-	SetDlgItemText(IDC_STATIC_FILESFOUND, CurLang->files_found);
-	SetDlgItemText(IDC_STATIC_FOLDERSFOUND, CurLang->folders_found);
-	SetDlgItemText(IDCANCEL, CurLang->cancel);
-	SetDlgItemText(IDC_PATH, L"");
-	SetDlgItemInt(IDC_FILES, 0);
-	SetDlgItemInt(IDC_FOLDERS, 0);
-	CProgressCtrl *progress = (CProgressCtrl *)GetDlgItem(IDC_LOAD_PROGRESS);
-	if (progress != NULL) {
-		progress->SetRange(0, 4096);
-		progress->SetPos(0);
-	}
-
-	DrawScanAnimation(0);
-}
-
-void CFolderDialog::DrawScanAnimation(ui32 frame)
-{
-	CClientDC dc(this);
-	CDC srcdc;
-	srcdc.CreateCompatibleDC(&dc);
-	::SelectObject(srcdc.m_hDC, theApp.m_scan_animation[frame]);
-	CRect rect;
-	GetClientRect(&rect);
-	dc.BitBlt(8, rect.bottom - rect.top - (48 + 8) - 12, 128, 48, &srcdc, 0, 0, SRCCOPY);
-}
-
-void CFolderDialog::UpdateFromProgress(const ScanProgress& progress, ui64 usedspace)
-{
-	if (!IsWindow(m_hWnd)) return;
-
-	std::wstring displayPath = PathUtil::RemoveLongPathPrefix(progress.currentPath);
-	SetDlgItemText(IDC_PATH, displayPath.c_str());
-	SetDlgItemInt(IDC_FILES, (UINT)progress.numFiles);
-	SetDlgItemInt(IDC_FOLDERS, (UINT)progress.numFolders);
-
-	CProgressCtrl *ctrl = (CProgressCtrl *)GetDlgItem(IDC_LOAD_PROGRESS);
-	if (ctrl != NULL) {
-		int pos = 0;
-		if (progress.isComplete) {
-			pos = 4096;
-		} else if (usedspace > 0 && progress.bytesScanned > 0) {
-			double ratio = (double)progress.bytesScanned / (double)usedspace;
-			if (ratio > 1.0) ratio = 1.0;
-			if (ratio < 0.0) ratio = 0.0;
-			// Use a perceptual power curve (ratio^1.5) to prevent front-loaded large files
-			// from prematurely filling the progress bar before directory walking completes
-			double smoothed = pow(ratio, 1.5);
-			pos = (int)(smoothed * 4000.0);
-			if (pos > 4000) pos = 4000;
-		}
-		ctrl->SetPos(pos);
-	}
-
-	cur_frame = (cur_frame + 1) & 7;
-	if (!(cur_frame & 1)) {
-		DrawScanAnimation(cur_frame >> 1);
-	}
 }

@@ -50,8 +50,8 @@ Lang LangUs = {
 	L"OK", L"Cancel",
 	L"bytes", L"Kb", L"Mb", L"Gb",
 	L"<Free Space: %d.%d%%>",
-	L"Zoom &In", L"Zoom &Out", L"Zoom &Full", L"&Run / Open", L"&Delete",
-	L"&Open Drive...", L"&Rescan Drive", L"&Show Free Space",
+	L"Zoom &In", L"Zoom &Out", L"Zoom To Fit\tShift-Z", L"Open\tCtrl-O", L"Delete\tDel",
+	L"&Open Drive...", L"Refresh", L"&Show Free Space",
 	L"%lu.%01lu%%", L"%lu.%01lu %s",
 	L"Total", L"Free", L"Files Total:", L"Folders Total:", L"Files Found:", L"Folders Found:",
 	'.', ',',
@@ -68,7 +68,7 @@ Lang LangUs = {
 	L"Auto Rescan on Delete", L"Disable \"Delete\" Command",
 	L"Animated Zoom In / Zoom Out", L"Remember Window Position",
 	L"Show Rollover Boxes",
-	L"Properties...",
+	L"Properties\tAlt-Enter",
 	L"The scan could not be completed (Windows error %lu).",
 	L"Scan results are incomplete: %llu directories could not be fully scanned (first Windows error %lu). Sizes may be understated.",
 	L"Scan completed with %llu folders skipped. Sizes may be understated.",
@@ -77,6 +77,45 @@ Lang LangUs = {
 	L"%llu folders were skipped; showing %llu paths.",
 	L"Copy paths",
 	L"Unavailable (estimate)",
+	L"&Map Network Drive...", L"&Disconnect Network Drive...",
+	L"SpaceMonger: Emergency Mode",
+	L"There was an error while starting SpaceMonger, and your saved"
+		L" configuration appears to be damaged.\n\n"
+		L"Yes:  Continue in Emergency Mode with default settings"
+		L" (changes will not be saved).\n"
+		L"No:  Close SpaceMonger.",
+	L" (Emergency Mode)",
+	L"Unrecognized or invalid command-line option:\n\"%s\"\n\n"
+		L"Run SpaceMonger with --help for usage information.",
+	L"SpaceMonger Command Line",
+	L"Usage:  spacemonger [options] [path]\n\n"
+		L"Options:\n"
+		L"  -c, --config FILE     Store settings in FILE instead of the\n"
+		L"                        registry or the default SpaceMonger.ini.\n"
+		L"  --maximized           Start with the main window maximized.\n"
+		L"  --minimized           Start with the main window minimized.\n"
+		L"  --hidden              Start with the main window hidden.\n"
+		L"  -h, --help            Display this help text and exit.\n\n"
+		L"If a path is given, SpaceMonger will immediately scan the\n"
+		L"drive or folder that it names.",
+	L"SpaceMonger is unable to scan the path \"%s\".",
+	L"Drives", L"Folder Tree", L"Favorites", L"Recent",
+	L"&Add current location", L"&Remove", L"&Remove",
+	L"Zoom To Container\t/", L"Zoom Back\t[", L"Zoom Forward\t]",
+	L"Open Container", L"Open in Notepad", L"Hide\tH",
+	L"Copy/Move...\tC", L"Scan Folder", L"Copy Names to Clipboard",
+	L"Copy the selection into the chosen folder?\n\nYes = Copy\nNo = Move\nCancel = Abort",
+	L"Cursor: select files and folders",
+	L"Zoom to Region: drag a rectangle over a folder",
+	L"Zoom Full", L"Zoom In",
+	L"Not yet implemented",
+	L"Zoom Out", L"Zoom In", L"Refresh",
+	L"Show unscanned/hidden space — G", L"Show free space — F",
+	L"Physical Map: Organize files by disk space used",
+	L"Logical Map: Organize files by their apparent sizes",
+	L"Union Map: Display every file exactly the same",
+	L"Log Map: Display every file mostly the same, but large files slightly larger",
+	L"Folder Map: Display folders large and files small",
 };
 
 static const wchar_t *ukcolornames[] = {
@@ -100,8 +139,8 @@ Lang LangUk = {
 	L"OK", L"Cancel",
 	L"bytes", L"Kb", L"Mb", L"Gb",
 	L"<Free Space: %d.%d%%>",
-	L"Zoom &In", L"Zoom &Out", L"Zoom &Full", L"&Run / Open", L"&Delete",
-	L"&Open Drive...", L"&Rescan Drive", L"&Show Free Space",
+	L"Zoom &In", L"Zoom &Out", L"Zoom To Fit\tShift-Z", L"Open\tCtrl-O", L"Delete\tDel",
+	L"&Open Drive...", L"Refresh", L"&Show Free Space",
 	L"%lu.%01lu%%", L"%lu.%01lu %s",
 	L"Total", L"Free", L"Files Total:", L"Folders Total:", L"Files Found:", L"Folders Found:",
 	'.', ',',
@@ -118,7 +157,7 @@ Lang LangUk = {
 	L"Auto Rescan on Delete", L"Disable \"Delete\" Command",
 	L"Animated Zoom In / Zoom Out", L"Remember Window Position",
 	L"Show Rollover Boxes",
-	L"Properties...",
+	L"Properties\tAlt-Enter",
 	L"The scan could not be completed (Windows error %lu).",
 	L"Scan results are incomplete: %llu directories could not be fully scanned (first Windows error %lu). Sizes may be understated.",
 	L"Scan completed with %llu folders skipped. Sizes may be understated.",
@@ -127,5 +166,44 @@ Lang LangUk = {
 	L"%llu folders were skipped; showing %llu paths.",
 	L"Copy paths",
 	L"Unavailable (estimate)",
+	L"&Map Network Drive...", L"&Disconnect Network Drive...",
+	L"SpaceMonger: Emergency Mode",
+	L"There was an error while starting SpaceMonger, and your saved"
+		L" configuration appears to be damaged.\n\n"
+		L"Yes:  Continue in Emergency Mode with default settings"
+		L" (changes will not be saved).\n"
+		L"No:  Close SpaceMonger.",
+	L" (Emergency Mode)",
+	L"Unrecognized or invalid command-line option:\n\"%s\"\n\n"
+		L"Run SpaceMonger with --help for usage information.",
+	L"SpaceMonger Command Line",
+	L"Usage:  spacemonger [options] [path]\n\n"
+		L"Options:\n"
+		L"  -c, --config FILE     Store settings in FILE instead of the\n"
+		L"                        registry or the default SpaceMonger.ini.\n"
+		L"  --maximized           Start with the main window maximized.\n"
+		L"  --minimized           Start with the main window minimized.\n"
+		L"  --hidden              Start with the main window hidden.\n"
+		L"  -h, --help            Display this help text and exit.\n\n"
+		L"If a path is given, SpaceMonger will immediately scan the\n"
+		L"drive or folder that it names.",
+	L"SpaceMonger is unable to scan the path \"%s\".",
+	L"Drives", L"Folder Tree", L"Favorites", L"Recent",
+	L"&Add current location", L"&Remove", L"&Remove",
+	L"Zoom To Container\t/", L"Zoom Back\t[", L"Zoom Forward\t]",
+	L"Open Container", L"Open in Notepad", L"Hide\tH",
+	L"Copy/Move...\tC", L"Scan Folder", L"Copy Names to Clipboard",
+	L"Copy the selection into the chosen folder?\n\nYes = Copy\nNo = Move\nCancel = Abort",
+	L"Cursor: select files and folders",
+	L"Zoom to Region: drag a rectangle over a folder",
+	L"Zoom Full", L"Zoom In",
+	L"Not yet implemented",
+	L"Zoom Out", L"Zoom In", L"Refresh",
+	L"Show unscanned/hidden space — G", L"Show free space — F",
+	L"Physical Map: Organize files by disk space used",
+	L"Logical Map: Organize files by their apparent sizes",
+	L"Union Map: Display every file exactly the same",
+	L"Log Map: Display every file mostly the same, but large files slightly larger",
+	L"Folder Map: Display folders large and files small",
 };
 
