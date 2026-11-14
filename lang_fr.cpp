@@ -105,4 +105,6 @@ Lang LangFr = {
 	L"Carte Union : afficher chaque fichier exactement pareil",
 	L"Carte Log : afficher chaque fichier presque pareil, mais les gros un peu plus grands",
 	L"Carte Dossiers : afficher les dossiers grands et les fichiers petits",
+	L"Le lecteur %c: n'est pas disponible pour le moment. La liste a été actualisée.",
+	L"L'analyse de «%s» n'a pas pu aboutir (erreur Windows %lu).",
 };

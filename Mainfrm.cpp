@@ -24,6 +24,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_MESSAGE(0x02E0, OnDpiChanged)
 	ON_MESSAGE(WM_SCAN_NOTICE_CLICKED, OnScanNoticeClickedMessage)
 	ON_MESSAGE(WM_SCANSTATUS_CHANGED, OnScanStatusChanged)
+	ON_WM_DEVICECHANGE()
 	//}}AFX_MSG_MAP
 	ON_UPDATE_COMMAND_UI(IDC_SCAN_NOTICE, OnScanNoticeUpdate)
 	ON_UPDATE_COMMAND_UI_RANGE(100, 41000, OnIgnoreUpdate)
@@ -265,6 +266,15 @@ LRESULT CMainFrame::OnScanStatusChanged(WPARAM wParam, LPARAM lParam)
 	// The scan status row appeared, hid, or changed height (chevron toggle).
 	RecalcLayout(0);
 	return 0;
+}
+
+BOOL CMainFrame::OnDeviceChange(UINT nEventType, DWORD_PTR dwData)
+{
+	// Drives arrive / disappear (USB, network mappings): keep the sidebar's
+	// drive list current so stale letters can't be clicked.
+	if (::IsWindow(m_sidebar.m_hWnd))
+		m_sidebar.RefreshDrives();
+	return FALSE;
 }
 
 void CMainFrame::OnScanNoticeUpdate(CCmdUI *ui)

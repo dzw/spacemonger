@@ -155,7 +155,8 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace)
 		if (status != NULL) status->EndScan();
 		if (resultProgress.isFailed) {
 			CString message;
-			message.Format(CurLang->scan_failed_format, resultProgress.firstError);
+			message.Format(CurLang->scan_failed_path_format,
+				path.GetString(), resultProgress.firstError);
 			AfxMessageBox(message, MB_OK | MB_ICONEXCLAMATION);
 		}
 		return 0;

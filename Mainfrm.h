@@ -74,6 +74,7 @@ protected:
 	afx_msg void OnShowWindow(BOOL bShow, UINT status);
 	afx_msg LRESULT OnDpiChanged(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnScanStatusChanged(WPARAM wParam, LPARAM lParam);
+	afx_msg BOOL OnDeviceChange(UINT nEventType, DWORD_PTR dwData);
 	afx_msg void OnScanNoticeClicked();
 	afx_msg LRESULT OnScanNoticeClickedMessage(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnScanNoticeUpdate(CCmdUI *ui);

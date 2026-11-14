@@ -49,21 +49,31 @@ rem A running SpaceMonger.exe locks Release\SpaceMonger.exe (LNK1104). Build
 rem into Release-new\ when one is detected so the build never fails on it.
 set "OUTARGS="
 set "OUTDESC=build\vs2026-x64\Release\"
-tasklist /FI "IMAGENAME eq SpaceMonger.exe" 2>nul | find /I "SpaceMonger.exe" >nul
+tasklist 2>nul | findstr /I "SpaceMonger.exe" >nul
 if not errorlevel 1 (
     echo A SpaceMonger.exe instance is running: Release\ is locked.
     echo Building into build\vs2026-x64\Release-new\ instead.
     set "OUTARGS=-p:OutDir=%BUILDDIR%\Release-new\\"
     set "OUTDESC=build\vs2026-x64\Release-new\"
+	echo ^(Tests are skipped in this pass: they would run against the
+	echo  stale Release test binaries. Close the instances and re-run.^)
+	set "SKIP_TESTS=1"
 )
 
 rem --- Build -------------------------------------------------------------------
 echo [2/3] Building %CONFIG% ...
 cmake --build "%BUILDDIR%" --config %CONFIG% -- -p:SpectreMitigation=Spectre %OUTARGS%
 if errorlevel 1 (
-    echo ERROR: build failed. If the error is LNK1104 on SpaceMonger.exe,
-    echo close the running SpaceMonger instances and run this script again.
-    exit /b 1
+    rem Transient LNK1104 happens when antivirus holds a freshly written exe,
+    rem or an instance was started between the lock check and the link. One
+    echo retry after a short wait.
+    timeout /t 3 /nobreak >nul
+    cmake --build "%BUILDDIR%" --config %CONFIG% -- -p:SpectreMitigation=Spectre %OUTARGS%
+    if errorlevel 1 (
+        echo ERROR: build failed. If the error is LNK1104 on SpaceMonger.exe,
+        echo close the running SpaceMonger instances and run this script again.
+        exit /b 1
+    )
 )
 
 rem --- Tests -------------------------------------------------------------------

@@ -116,6 +116,8 @@ Lang LangUs = {
 	L"Union Map: Display every file exactly the same",
 	L"Log Map: Display every file mostly the same, but large files slightly larger",
 	L"Folder Map: Display folders large and files small",
+	L"Drive %c: is not available right now. The drive list has been refreshed.",
+	L"The scan of \"%s\" could not be completed (Windows error %lu).",
 };
 
 static const wchar_t *ukcolornames[] = {
@@ -205,5 +207,7 @@ Lang LangUk = {
 	L"Union Map: Display every file exactly the same",
 	L"Log Map: Display every file mostly the same, but large files slightly larger",
 	L"Folder Map: Display folders large and files small",
+	L"Drive %c: is not available right now. The drive list has been refreshed.",
+	L"The scan of \"%s\" could not be completed (Windows error %lu).",
 };
 

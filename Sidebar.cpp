@@ -561,6 +561,21 @@ void CSidebar::OnDrivesDblClk(NMHDR *hdr, LRESULT *result)
 
 	if (click->iItem < 0) return;
 	swprintf(root, 8, L"%c:\\", (wchar_t)(L'A' + (int)click->lParam));
+
+	// The drive list was built at startup (and on device changes): a drive
+	// can still be unplugged / disconnected / not-ready at double-click
+	// time.  Probe it first; on failure refresh the list so the dead entry
+	// goes away, and tell the user which drive it was.
+	if (GetFileAttributesW(root) == INVALID_FILE_ATTRIBUTES) {
+		RefreshDrives();
+		CString message;
+		message.Format(CurLang->drive_not_ready_format,
+			(wchar_t)(L'A' + (int)click->lParam));
+		AfxMessageBox(message, MB_OK | MB_ICONEXCLAMATION);
+		*result = 0;
+		return;
+	}
+
 	ScanPath(root);
 	*result = 0;
 }
