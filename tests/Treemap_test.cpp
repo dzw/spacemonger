@@ -390,11 +390,12 @@ static int test_extreme_bias_and_density_filtering()
 	return 1;
 }
 
-// Regression test: sub-threshold regions must emit visible, correctly placed
-// placeholder blocks. A placeholder once rendered invisibly (depth -1 draws
-// flat gray with no outline), which left dense folders looking empty, and an
-// earlier copy-paste bug placed list1's placeholder in list2's rectangle.
-static int test_subthreshold_placeholder_depth_and_bounds()
+// Regression test: sub-threshold regions must keep subdividing into
+// individual micro-boxes (the original 2.1's dense texture), not collapse
+// into a couple of flat placeholder slabs.  Every emitted node must be a
+// real entry with a name, carry the parent depth (never -1, which renders
+// flat gray), and lie inside the region being subdivided.
+static int test_subthreshold_regions_subdivide_to_micro_boxes()
 {
 	CStringArena arena;
 	CFolder root;
@@ -405,18 +406,17 @@ static int test_subthreshold_placeholder_depth_and_bounds()
 	}
 	root.Finalize();
 
-	// 40x30 exceeds the default minimum box (32x24 at 96 DPI), but each half
-	// of the first split (20x30) falls below it, so both halves must become
-	// placeholder blocks.
+	// 40x30 is above the 4x4 floor, so the 32 equal entries subdivide all
+	// the way down to micro boxes instead of two 20x30 placeholder slabs.
 	std::vector<TreemapNode> nodes;
 	TreemapConfig config;
 	TreemapEngine::ComputeLayout(0, 0, 40, 30, &root, 0, config, nodes);
 
-	CHECK(nodes.size() == 2);
+	CHECK(nodes.size() > 2);
 	for (const auto &n : nodes) {
-		// Placeholder identity: no name, no source index.
-		CHECK(n.name == nullptr);
-		CHECK(n.index == (ui32)-1);
+		// Real entry, not a placeholder.
+		CHECK(n.name != nullptr);
+		CHECK(n.index != (ui32)-1);
 		// Must carry the parent depth so it renders as a depth-colored
 		// block, never -1 (which renders as invisible flat gray).
 		CHECK(n.depth == 0);
@@ -426,9 +426,24 @@ static int test_subthreshold_placeholder_depth_and_bounds()
 		CHECK(n.y + n.h <= 30);
 		CHECK(n.w > 0 && n.h > 0);
 	}
-	// The two placeholders must tile the region, not overlap.
-	CHECK(nodes[0].x + nodes[0].w <= nodes[1].x || nodes[1].x + nodes[1].w <= nodes[0].x
-		|| nodes[0].y + nodes[0].h <= nodes[1].y || nodes[1].y + nodes[1].h <= nodes[0].y);
+
+	// A huge entry count in a tiny region hits the 4x4 floor and falls back
+	// to placeholder slabs, which bounds the node count.
+	CStringArena denseArena;
+	CFolder dense;
+	for (int i = 0; i < 4000; i++) {
+		swprintf(name, 16, L"d%04d.bin", i);
+		dense.AddFileWithArena(denseArena, name, (ui32)wcslen(name), 10, 10, 0);
+	}
+	dense.Finalize();
+
+	nodes.clear();
+	TreemapEngine::ComputeLayout(0, 0, 200, 200, &dense, 0, config, nodes);
+	CHECK(nodes.size() < 200 * 200 / 4);	// far below one node per pixel
+	bool sawPlaceholder = false;
+	for (const auto &n : nodes)
+		if (n.name == nullptr && n.index == (ui32)-1) sawPlaceholder = true;
+	CHECK(sawPlaceholder);
 
 	return 1;
 }
@@ -623,7 +638,7 @@ int main()
 	if (!test_multi_level_nesting()) return 1;
 	if (!test_multi_file_greedy_partition()) return 1;
 	if (!test_extreme_bias_and_density_filtering()) return 1;
-	if (!test_subthreshold_placeholder_depth_and_bounds()) return 1;
+	if (!test_subthreshold_regions_subdivide_to_micro_boxes()) return 1;
 	if (!test_unsorted_input_matches_finalized_layout()) return 1;
 	if (!test_size_modes_and_offsets()) return 1;
 	if (!test_hidden_entries_are_excluded_and_rescale()) return 1;

@@ -134,6 +134,10 @@ protected:
 	// pointing at whatever entry took the hidden one's slot.  Cleared when
 	// the document is detached (a fresh scan starts a new tree).
 	std::map<CFolder *, std::set<std::wstring>> m_hiddenEntries;
+	// Recursive file+subfolder counts for the "size / entries" header text,
+	// memoised per folder.  Cleared whenever the tree is replaced.
+	mutable std::map<CFolder *, ui64> m_entryCounts;
+	ui64 CountEntries(CFolder *folder) const;
 	// Left toolbar strip state (original 2.1).
 	int m_toolmode;			// 0 cursor, 1 zoom-region, 2-4 deferred tools
 	BOOL m_dragging;		// zoom-region rubber band in progress

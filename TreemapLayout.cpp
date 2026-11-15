@@ -169,42 +169,46 @@ static void SizeFolders(
 		x2 = x; y2 = y + split; w2 = w; h2 = h - split;
 	}
 
+	// Subdivision continues well below the density minimum (hmin/vmin only
+	// gate expanding a child folder's contents).  The original 2.1 keeps
+	// splitting until cells are a few pixels wide, which is what produces
+	// its dense micro-box texture and the clipped labels on small blocks;
+	// collapsing a whole sub-threshold region into one flat slab (the old
+	// behaviour) made dense folders look like a handful of empty plates.
+	// The floor bounds the node count to roughly area/(floor*floor).
+	const int floorW = 4, floorH = 4;
+
 	// Subdivide list1
-	if (numlist1 > 1 && w1 > hmin && h1 > vmin) {
+	if (numlist1 > 1 && w1 > floorW && h1 > floorH) {
 		SizeFolders(x1, y1, w1, h1, folder, index, scratch, numlist1, depth, config, hmin, vmin, outNodes);
-	} else if (numlist1 > 0) {
-		if (w1 > hmin && h1 > vmin) {
-			AddNode(outNodes, folder, index[0],
-				depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1,
-				(folder->children[index[0]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
-				config);
-			if (folder->children[index[0]] != nullptr) {
-				ComputeLayoutInternal(x1 + 3, y1 + 12, w1 - 6, h1 - 15,
-					folder->children[index[0]], depth + 1, config, hmin, vmin, outNodes);
-			}
-		} else {
-			// Sub-threshold region: emit a depth-colored placeholder block so
-			// dense folders keep the classic "filled" texture.
-			AddNode(outNodes, folder, (ui32)-1, depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1, TREEMAP_FLAG_NONE, config);
+	} else if (numlist1 == 1) {
+		AddNode(outNodes, folder, index[0],
+			depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1,
+			(folder->children[index[0]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
+			config);
+		if (folder->children[index[0]] != nullptr && w1 > hmin && h1 > vmin) {
+			ComputeLayoutInternal(x1 + 3, y1 + 12, w1 - 6, h1 - 15,
+				folder->children[index[0]], depth + 1, config, hmin, vmin, outNodes);
 		}
+	} else if (numlist1 > 0) {
+		// More items than remaining pixels: one depth-colored slab.
+		AddNode(outNodes, folder, (ui32)-1, depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1, TREEMAP_FLAG_NONE, config);
 	}
 
 	// Subdivide list2
-	if (numlist2 > 1 && w2 > hmin && h2 > vmin) {
+	if (numlist2 > 1 && w2 > floorW && h2 > floorH) {
 		SizeFolders(x2, y2, w2, h2, folder, index + numlist1, scratch, numlist2, depth, config, hmin, vmin, outNodes);
-	} else if (numlist2 > 0) {
-		if (w2 > hmin && h2 > vmin) {
-			AddNode(outNodes, folder, index[numlist1],
-				depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2,
-				(folder->children[index[numlist1]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
-				config);
-			if (folder->children[index[numlist1]] != nullptr) {
-				ComputeLayoutInternal(x2 + 3, y2 + 12, w2 - 6, h2 - 15,
-					folder->children[index[numlist1]], depth + 1, config, hmin, vmin, outNodes);
-			}
-		} else {
-			AddNode(outNodes, folder, (ui32)-1, depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2, TREEMAP_FLAG_NONE, config);
+	} else if (numlist2 == 1) {
+		AddNode(outNodes, folder, index[numlist1],
+			depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2,
+			(folder->children[index[numlist1]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
+			config);
+		if (folder->children[index[numlist1]] != nullptr && w2 > hmin && h2 > vmin) {
+			ComputeLayoutInternal(x2 + 3, y2 + 12, w2 - 6, h2 - 15,
+				folder->children[index[numlist1]], depth + 1, config, hmin, vmin, outNodes);
 		}
+	} else if (numlist2 > 0) {
+		AddNode(outNodes, folder, (ui32)-1, depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2, TREEMAP_FLAG_NONE, config);
 	}
 }
 

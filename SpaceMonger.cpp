@@ -231,55 +231,8 @@ int CSpaceMonger::ExitInstance()
 	return(0);
 }
 
-// TEMPORARY DIAGNOSTIC: append one line per keyboard-related message seen
-// by PreTranslateMessage, so we can tell whether plain-letter keys (F/G/H)
-// reach the app at all, and which window had focus.  Covers WM_KEYFIRST
-// (0x0100) through the WM_IME_* range (0x0110) because an IME in composition
-// mode turns keydowns into WM_IME_* deliveries.  Remove after diagnosis.
-static void SM_LogKey(const MSG *pMsg, BOOL childOk, BOOL hasSel, WORD ctrl, WORD alt)
-{
-	wchar_t path[MAX_PATH];
-	if (GetModuleFileNameW(NULL, path, MAX_PATH) == 0) return;
-	wchar_t *slash = wcsrchr(path, L'\\');
-	if (slash != NULL) *(slash + 1) = L'\0';
-	lstrcatW(path, L"sm_keys.log");
-	HANDLE f = CreateFileW(path, FILE_APPEND_DATA,
-		FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
-		FILE_ATTRIBUTE_NORMAL, NULL);
-	if (f == INVALID_HANDLE_VALUE) return;
-	SYSTEMTIME st;
-	GetLocalTime(&st);
-	HWND focus = ::GetFocus();
-	wchar_t cls[64] = L"(null)";
-	if (focus != NULL && ::GetClassNameW(focus, cls, 64) == 0)
-		lstrcpynW(cls, L"(?)", 64);
-	wchar_t hcls[64] = L"(null)";
-	if (pMsg->hwnd != NULL && ::GetClassNameW(pMsg->hwnd, hcls, 64) == 0)
-		lstrcpynW(hcls, L"(?)", 64);
-	wchar_t line[288];
-	_snwprintf_s(line, _TRUNCATE,
-		L"%02u:%02u:%02u.%03u msg=%04X wp=%04X lp=%08X focus=%s hwnd=%s child=%d sel=%d ctrl=%04X alt=%04X\r\n",
-		st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
-		(unsigned)pMsg->message, (unsigned)pMsg->wParam,
-		(unsigned)pMsg->lParam, cls, hcls, childOk, hasSel, ctrl, alt);
-	DWORD written = 0;
-	WriteFile(f, line, (DWORD)(wcslen(line) * sizeof(wchar_t)), &written, NULL);
-	CloseHandle(f);
-}
-
 BOOL CSpaceMonger::PreTranslateMessage(MSG *pMsg)
 {
-	// TEMPORARY DIAGNOSTIC: record every keyboard/IME message before any
-	// filtering, so nothing can be consumed without leaving a trace.
-	if (pMsg->message >= 0x0100 && pMsg->message <= 0x0110) {
-		BOOL childOk = (m_pMainWnd != NULL)
-			? (BOOL)::IsChild(m_pMainWnd->m_hWnd, pMsg->hwnd) : FALSE;
-		BOOL hasSel = (m_view != NULL
-			&& ((CFolderView *)m_view)->selected != NULL);
-		SM_LogKey(pMsg, childOk, hasSel,
-			(WORD)GetKeyState(VK_CONTROL), (WORD)GetKeyState(VK_MENU));
-	}
-
 	// No menu bar exists, so the accelerator table is translated manually.
 	// Skip it while an edit box or combo box has focus (e.g. the tip-delay
 	// fields in the settings dialog), so typed characters are not stolen

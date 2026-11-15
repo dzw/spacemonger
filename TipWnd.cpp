@@ -593,9 +593,17 @@ static LRESULT CALLBACK TipWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
 					else ::RedrawWindow(hwnd, NULL, NULL, RDW_ERASE|RDW_INTERNALPAINT);
 				}
 				if (::IsWindowEnabled(hwnd)) {
-					::BringWindowToTop(hwnd);
-					if (info->hidden) info->hidden = 0, ::ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-					::UpdateWindow(hwnd);
+					// Raise and paint only on the hidden -> visible transition:
+					// doing it on every timer expiry churns the z-order and
+					// forces a full repaint while the tip is already showing,
+					// which makes the whole interface flicker.  The window is
+					// WS_EX_TOPMOST anyway, so it never sinks below anything.
+					if (info->hidden) {
+						::BringWindowToTop(hwnd);
+						info->hidden = 0;
+						::ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+						::UpdateWindow(hwnd);
+					}
 				}
 				if (info->hidetimer == 0)
 					info->hidetimer = ::SetTimer(hwnd, 2, 250, NULL);
@@ -625,6 +633,12 @@ static LRESULT CALLBACK TipWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
 			}
 		}
 		return 0;
+
+	case WM_NCHITTEST:
+		// Mouse-transparent: clicks fall through to whatever is under the
+		// tip, so blocks it overlaps can still be selected and the click
+		// never lands (and stalls) inside this popup.
+		return HTTRANSPARENT;
 
 	case WM_MOUSEACTIVATE:
 		// A tooltip must never take keyboard focus: clicks on the tip keep

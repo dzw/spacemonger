@@ -1406,11 +1406,22 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 				return;
 			}
 			// The original 2.1 shows each block's used (allocated) size in its
-			// top-right corner, when the block is wide enough to fit it.
+			// top-right corner, when the block is wide enough to fit it; a
+			// folder also carries the recursive number of entries beneath it
+			// ("10.9 GB / 114916").  Mid-scan the tree is still growing, so
+			// the count is left off until the scan finishes.
 			if (cur->source != NULL && cur->index != (ui32)-1
 				&& h >= 12 && w >= 16) {
 				CString sizestring;
 				PrintFileSize(sizestring, cur->source->sizes[cur->index]);
+				if ((cur->flags & 1) && !ScanInProgress()
+					&& cur->source->children != NULL
+					&& cur->source->children[cur->index] != NULL) {
+					CString countstring;
+					countstring.Format(L" / %llu",
+						(unsigned long long)CountEntries(cur->source->children[cur->index]));
+					sizestring += countstring;
+				}
 				size = pDC->GetTextExtent(sizestring);
 				if (size.cx <= w - 4)
 					pDC->TextOut(x + w - size.cx - 2, y + 1, sizestring);
@@ -1523,9 +1534,38 @@ void CFolderView::ClearLiveScanLayout(void)
 	}
 }
 
+// Recursive file+subfolder count beneath a folder, matching the original
+// 2.1's "size / entries" header text.  Iterative (trees get deep) and
+// memoised -- the first frame after a scan walks each visible subtree once.
+ui64 CFolderView::CountEntries(CFolder *folder) const
+{
+	if (folder == NULL) return 0;
+
+	auto cached = m_entryCounts.find(folder);
+	if (cached != m_entryCounts.end()) return cached->second;
+
+	std::vector<CFolder *> stack;
+	stack.push_back(folder);
+	ui64 total = 0;
+	while (!stack.empty()) {
+		CFolder *cur = stack.back();
+		stack.pop_back();
+		total += cur->cur;
+		for (unsigned int i = 0; i < cur->cur; i++) {
+			if (cur->children[i] != NULL) stack.push_back(cur->children[i]);
+		}
+	}
+
+	m_entryCounts[folder] = total;
+	return total;
+}
+
 void CFolderView::SetDocument(CFreeDoc *doc)
 {
 	CFreeView::SetDocument(doc);
+
+	// A different tree means every cached entry count is stale.
+	m_entryCounts.clear();
 
 	// Zoom state across the scan bracket SetDocument(NULL)/(doc):
 	// - Detaching (scan start) resets to full view -- the old tree, if any,
