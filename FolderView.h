@@ -11,6 +11,8 @@
 #endif
 #include <vector>
 #include <set>
+#include <map>
+#include <string>
 #ifdef bool
 #pragma pop_macro("bool")
 #endif
@@ -126,9 +128,12 @@ protected:
 	// Zoom history for Zoom Back / Zoom Forward (original 2.1 navigation).
 	std::vector<CFolder *> m_zoomBack, m_zoomForward;
 	BOOL m_zoomNavigating;
-	// Entries hidden by the Hide command: (parent folder, entry index).
-	// Cleared when a new tree is set; a rescan rebuilds the tree anyway.
-	std::set<std::pair<CFolder *, ui32>> m_hiddenEntries;
+	// Entries hidden by the Hide command, keyed by (parent folder, entry
+	// name).  A name key survives the in-place re-sort that CFolder::Finalize
+	// applies to every folder when a scan completes; an index key would keep
+	// pointing at whatever entry took the hidden one's slot.  Cleared when
+	// the document is detached (a fresh scan starts a new tree).
+	std::map<CFolder *, std::set<std::wstring>> m_hiddenEntries;
 	// Left toolbar strip state (original 2.1).
 	int m_toolmode;			// 0 cursor, 1 zoom-region, 2-4 deferred tools
 	BOOL m_dragging;		// zoom-region rubber band in progress

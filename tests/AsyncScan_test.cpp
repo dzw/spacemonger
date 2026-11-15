@@ -795,6 +795,103 @@ static int test_live_layout_hides_top_level_entry()
 	return 1;
 }
 
+// Regression: the Hide command must take effect on live frames generated
+// while the scan is still running (the user presses H mid-scan and expects
+// the block to vanish at the next frame), and the entry must stay hidden on
+// frames generated after the scan completes.  The filter mirrors
+// CFolderView::m_hiddenEntries' (folder, entry-name) key, which stays stable
+// across the append-only scan and the final CFolder::Finalize re-sort.
+static int test_live_layout_hides_entry_mid_scan()
+{
+	std::wstring tempDir = CreateTempTestDirectory();
+	// The target is created before the scan starts so it is enumerated early,
+	// and sized well above the other entries so every live frame gives it a
+	// layout node (a tiny entry can be dropped by the treemap's pixel cutoff,
+	// like real pagefile.sys never is); the subfolders keep the workers busy
+	// while the entry is hidden.
+	CreateDummyFile(tempDir + L"\\target.txt", 1000000);
+	for (int i = 0; i < 16; ++i) {
+		std::wstring dir = tempDir + L"\\d" + std::to_wstring(i);
+		CreateDirectoryW(dir.c_str(), nullptr);
+		for (int j = 0; j < 100; ++j)
+			CreateDummyFile(dir + L"\\f" + std::to_wstring(j) + L".txt", 512);
+	}
+
+	AsyncScanEngine engine;
+	std::wstring preparedPath = PathUtil::PrepareLongPath(tempDir);
+	preparedPath = PathUtil::EnsureTrailingBackslash(preparedPath);
+	CHECK(engine.StartScan(preparedPath, 0, false, 2));
+
+	TreemapConfig config;
+	std::vector<TreemapNode> nodes;
+	std::vector<std::wstring> names;
+
+	// Poll live frames until the target entry shows up.  Not gated on
+	// IsScanning(): with a small tree the workers drain the task queue within
+	// microseconds, and IsScanning() then reads false while m_complete is not
+	// yet set (it is only published at shutdown) -- but GenerateLiveLayout
+	// remains valid on the drained tree, which is exactly the state the app's
+	// live view is in near the end of a scan.
+	CFolder* source = nullptr;
+	const wchar_t* targetName = L"target.txt";
+	for (int attempt = 0; attempt < 1000 && source == nullptr; ++attempt) {
+		engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+		for (const auto& n : nodes) {
+			if (n.name != nullptr && wcscmp(n.name, targetName) == 0
+				&& n.source != nullptr && n.index != (ui32)-1) {
+				source = n.source;
+				break;
+			}
+		}
+		if (source == nullptr) Sleep(5);
+	}
+	CHECK(source != nullptr);
+
+	// Hide it by (folder, name), exactly like CFolderView::m_hiddenEntries.
+	struct NameHide {
+		CFolder* folder;
+		const wchar_t* name;
+		static bool Thunk(const void* context, CFolder* folder, ui32 index) {
+			const NameHide* h = (const NameHide*)context;
+			if (folder != h->folder || index >= folder->cur) return false;
+			return folder->names != nullptr && folder->names[index] != nullptr
+				&& wcscmp(folder->names[index], h->name) == 0;
+		}
+	} hide{ source, targetName };
+	config.hiddenFilter = NameHide::Thunk;
+	config.hiddenContext = &hide;
+
+	// Frames generated while the scan is (still) running must exclude it.
+	engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+	CHECK(!nodes.empty());
+	for (const auto& n : nodes)
+		CHECK(n.name == nullptr || wcscmp(n.name, targetName) != 0);
+
+	engine.WaitForCompletion();
+
+	// And after completion the entry stays hidden.
+	engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+	CHECK(!nodes.empty());
+	for (const auto& n : nodes)
+		CHECK(n.name == nullptr || wcscmp(n.name, targetName) != 0);
+
+	// Sanity: without the filter the entry is back.
+	config.hiddenFilter = nullptr;
+	engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+	bool found = false;
+	for (const auto& n : nodes) {
+		if (n.name != nullptr && wcscmp(n.name, targetName) == 0) { found = true; break; }
+	}
+	CHECK(found);
+
+	CStringArena arena;
+	CFolder* root = engine.DetachResult(arena);
+	CHECK(root != nullptr);
+	delete root;
+	DeleteTestDirectory(tempDir);
+	return 1;
+}
+
 int main()
 {
 	if (!test_missing_scan_root_is_not_success()) return 1;
@@ -813,6 +910,7 @@ int main()
 	if (!test_live_layout_during_active_multilevel_scan()) return 1;
 	if (!test_live_layout_survives_engine_destruction()) return 1;
 	if (!test_live_layout_hides_top_level_entry()) return 1;
+	if (!test_live_layout_hides_entry_mid_scan()) return 1;
 	printf("AsyncScan_test passed successfully.\n");
 	return 0;
 }

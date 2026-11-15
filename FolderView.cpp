@@ -187,6 +187,23 @@ BOOL CFolderView::OnWndMsg(UINT message, WPARAM wParam, LPARAM lParam, LRESULT *
 		return TRUE;
 	}
 
+	// Plain H hides the selected entry, handled right here -- the same
+	// direct-call pattern the left toolbar's Free Space button uses
+	// (HandleBarButton -> ShowFreeSpace).  The accelerator-table path
+	// (TranslateAccelerator -> ID_FILE_HIDE) only works when the message
+	// routing is intact; during a scan the view's own pump may never hand
+	// the key to the command handler, so the view consumes the key itself
+	// like the original 2.1's view WndProc key table did.  When the
+	// accelerator DOES fire it consumes the keydown, so this runs at most
+	// once per keypress; HideSelection is idempotent either way.
+	if (message == WM_KEYDOWN && wParam == 'H'
+		&& (GetKeyState(VK_CONTROL) >= 0) && (GetKeyState(VK_MENU) >= 0)
+		&& selected != NULL) {
+		HideSelection();
+		if (pResult != NULL) *pResult = 0;
+		return TRUE;
+	}
+
 	if (::IsWindow(m_infotipwnd.m_hWnd)) {
 		MSG msg;
 		msg.message = message;
@@ -1510,11 +1527,15 @@ void CFolderView::SetDocument(CFreeDoc *doc)
 	else rootfolder = NULL;
 	zoomlevel = 0;
 
-	// A new tree invalidates the zoom history, the hidden-entry set, and any
-	// selection (which points into the previous layout's node vector).
+	// A new tree invalidates the zoom history and any selection (which
+	// points into the previous layout's node vector).  Hidden entries are
+	// only dropped when the document is DETACHED: the scan start brackets
+	// the tree with SetDocument(NULL)/(doc), and a hide made mid-scan must
+	// survive the (doc) call at scan end -- the tree object is the same one
+	// the mid-scan keys point into.
 	m_zoomBack.clear();
 	m_zoomForward.clear();
-	m_hiddenEntries.clear();
+	if (doc == NULL) m_hiddenEntries.clear();
 	selected = NULL;
 	lastcur = NULL;
 
@@ -1785,16 +1806,22 @@ void CFolderView::ZoomToFolder(CFolder *target)
 bool CFolderView::HiddenFilter(const void *context, CFolder *folder, ui32 index)
 {
 	const CFolderView *view = (const CFolderView *)context;
-	if (view == NULL) return(FALSE);
-	return view->m_hiddenEntries.count(std::make_pair(folder, index)) != 0;
+	if (view == NULL || folder == NULL || index >= folder->cur
+		|| folder->names == NULL || folder->names[index] == NULL)
+		return(FALSE);
+	std::map<CFolder *, std::set<std::wstring>>::const_iterator it =
+		view->m_hiddenEntries.find(folder);
+	if (it == view->m_hiddenEntries.end()) return(FALSE);
+	return it->second.count(folder->names[index]) != 0;
 }
 
 void CFolderView::HideSelection(void)
 {
-	if (selected == NULL || selected->source == NULL || selected->index == (ui32)-1)
+	if (selected == NULL || selected->source == NULL
+		|| selected->index == (ui32)-1 || selected->name == NULL)
 		return;
 
-	m_hiddenEntries.insert(std::make_pair(selected->source, selected->index));
+	m_hiddenEntries[selected->source].insert(selected->name);
 	OnUpdate(GetDocument());
 }
 
