@@ -604,7 +604,9 @@ void AsyncScanEngine::GenerateLiveLayout(
 	ui64 freeDiskSpace,
 	const TreemapConfig& config,
 	std::vector<TreemapNode>& outNodes,
-	std::vector<std::wstring>& outNameStorage)
+	std::vector<std::wstring>& outNameStorage,
+	CFolder* startFolder,
+	int startDepth)
 {
 	outNodes.clear();
 	outNameStorage.clear();
@@ -617,14 +619,21 @@ void AsyncScanEngine::GenerateLiveLayout(
 #endif
 	if (m_rootFolder == nullptr || m_cancelled.load()) return;
 
-	try {
-		ComputeLiveSizes(m_rootFolder);
+	// Zoom start: a folder inside the scan tree (the view's zoom target),
+	// or the disk root when the view is at full view.  The pointer stays
+	// valid: the tree object is append-only and stable while the engine
+	// lives, and workers only mutate its arrays under the tree lock.
+	CFolder* start = (startFolder != nullptr) ? startFolder : m_rootFolder;
+	bool atDiskRoot = (start == m_rootFolder);
 
-		unsigned int rootCount = m_rootFolder->cur;
-		if (rootCount == 0 && totalDiskSpace == 0) return;
+	try {
+		ComputeLiveSizes(start);
+
+		unsigned int rootCount = start->cur;
+		if (rootCount == 0 && (totalDiskSpace == 0 || !atDiskRoot)) return;
 
 		unsigned int extraItems = 0;
-		if (freeDiskSpace > 0 && config.showFreeSpace) extraItems++;
+		if (atDiskRoot && freeDiskSpace > 0 && config.showFreeSpace) extraItems++;
 
 		unsigned int totalItems = rootCount + extraItems;
 		if (totalItems == 0) return;
@@ -651,15 +660,16 @@ void AsyncScanEngine::GenerateLiveLayout(
 		liveRoot.max = totalItems;
 
 		for (unsigned int i = 0; i < rootCount; ++i) {
-			liveRoot.names[liveRoot.cur] = m_rootFolder->names[i];
-			liveRoot.children[liveRoot.cur] = m_rootFolder->children[i];
-			liveRoot.sizes[liveRoot.cur] = m_rootFolder->sizes[i];
-			liveRoot.actualsizes[liveRoot.cur] = m_rootFolder->actualsizes[i];
-			liveRoot.times[liveRoot.cur] = m_rootFolder->times[i];
+			liveRoot.names[liveRoot.cur] = start->names[i];
+			liveRoot.children[liveRoot.cur] = start->children[i];
+			liveRoot.sizes[liveRoot.cur] = start->sizes[i];
+			liveRoot.actualsizes[liveRoot.cur] = start->actualsizes[i];
+			liveRoot.times[liveRoot.cur] = start->times[i];
 			liveRoot.cur++;
 		}
 
-		if (freeDiskSpace > 0 && config.showFreeSpace) {
+		// <Free Space> is a disk-wide entry: only meaningful at the root.
+		if (atDiskRoot && freeDiskSpace > 0 && config.showFreeSpace) {
 			static const wchar_t freeName[] = L"<Free Space>";
 			liveRoot.names[liveRoot.cur] = const_cast<wchar_t*>(freeName);
 			liveRoot.children[liveRoot.cur] = nullptr;
@@ -674,20 +684,20 @@ void AsyncScanEngine::GenerateLiveLayout(
 		if (config.hiddenFilter != nullptr) {
 			adapter.userFilter = config.hiddenFilter;
 			adapter.userContext = config.hiddenContext;
-			adapter.realRoot = m_rootFolder;
+			adapter.realRoot = start;
 			adapter.borrowedRoot = &liveRoot;
 			liveConfig.hiddenFilter = LiveHiddenFilterThunk;
 			liveConfig.hiddenContext = &adapter;
 		}
-		TreemapEngine::ComputeLayout(0, 0, w, h, &liveRoot, 0, liveConfig, outNodes);
+		TreemapEngine::ComputeLayout(0, 0, w, h, &liveRoot, startDepth, liveConfig, outNodes);
 
 		// Detach the snapshot from the live tree: workers keep mutating folder
 		// arrays after this lock is released, and liveRoot dies with this frame.
 		// Copying names makes the node text safe to keep and draw; the deep
 		// nodes already point into the real (append-only, stable-object) tree.
 		// Top-level entries are remapped from the borrowed root onto the real
-		// root so paths and titles stay meaningful while scanning.  The extra
-		// <Free Space> entry has no real counterpart and keeps source NULL.
+		// start folder so paths and titles stay meaningful while scanning.  The
+		// extra <Free Space> entry has no real counterpart and keeps source NULL.
 		// reserve() guarantees no reallocation, so c_str() pointers stay stable.
 		outNameStorage.reserve(outNodes.size());
 		for (auto& node : outNodes) {
@@ -697,7 +707,7 @@ void AsyncScanEngine::GenerateLiveLayout(
 			}
 			if (node.source == &liveRoot) {
 				if (node.index != (ui32)-1 && node.index < rootCount)
-					node.source = m_rootFolder;
+					node.source = start;
 				else {
 					node.source = nullptr;	// the <Free Space> extra entry
 					node.index = (ui32)-1;

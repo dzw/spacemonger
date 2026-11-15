@@ -418,16 +418,26 @@ void CMainToolBar::UpdateButtonsForView(CFolderView *view)
 {
 	CSpaceMonger *app = (CSpaceMonger *)AfxGetApp();
 	CToolBarCtrl &ctrl = this->GetToolBarCtrl();
-	SetButtonEnabledIfChanged(ctrl, ID_FILE_RUN, view->IsAnythingOpen() && view->IsAnythingSelected());
+
+	// During a scan no tree is attached (rootfolder == NULL at full view),
+	// so the open-tree criteria would gray everything.  Zoom and Free Space
+	// must stay available mid-scan; Run/Delete/Refresh stay grayed because
+	// they need the attached tree (their command handlers also no-op via
+	// the m_scanning guards if they are clicked anyway).
+	CFolderTree *ft = (CFolderTree *)app->m_document;
+	BOOL scanning = (ft != NULL && ft->m_scanning);
+	BOOL open = view->IsAnythingOpen();
+	BOOL sel = view->IsAnythingSelected();
+
+	SetButtonEnabledIfChanged(ctrl, ID_FILE_RUN, open && sel && !scanning);
 	SetButtonEnabledIfChanged(ctrl, ID_FILE_DELETE, !app->m_settings.disable_delete
-		&& view->IsAnythingOpen() && view->IsAnythingSelected());
+		&& open && sel && !scanning);
 	SetButtonEnabledIfChanged(ctrl, ID_FILE_OPEN, 1);
-	SetButtonEnabledIfChanged(ctrl, ID_FILE_REFRESH, view->IsAnythingOpen());
-	SetButtonEnabledIfChanged(ctrl, ID_VIEW_ZOOM_FULL, view->IsAnythingOpen() && !view->IsZoomFull());
-	SetButtonEnabledIfChanged(ctrl, ID_VIEW_ZOOM_OUT, view->IsAnythingOpen() && !view->IsZoomFull());
-	SetButtonEnabledIfChanged(ctrl, ID_VIEW_ZOOM_IN, view->IsAnythingOpen() && view->IsAnythingSelected()
-		&& view->IsSelectedAFolder());
-	SetButtonEnabledIfChanged(ctrl, ID_VIEW_FREE, view->IsAnythingOpen());
+	SetButtonEnabledIfChanged(ctrl, ID_FILE_REFRESH, open && !scanning);
+	SetButtonEnabledIfChanged(ctrl, ID_VIEW_ZOOM_FULL, open && !view->IsZoomFull());
+	SetButtonEnabledIfChanged(ctrl, ID_VIEW_ZOOM_OUT, open && !view->IsZoomFull());
+	SetButtonEnabledIfChanged(ctrl, ID_VIEW_ZOOM_IN, sel && view->IsSelectedAFolder());
+	SetButtonEnabledIfChanged(ctrl, ID_VIEW_FREE, open || scanning);
 	SetButtonEnabledIfChanged(ctrl, ID_SETTINGS, 1);
 	SetButtonEnabledIfChanged(ctrl, ID_APP_ABOUT, 1);
 }

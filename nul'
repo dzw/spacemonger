@@ -1,0 +1,1 @@
+ = Get-Content build.bat -Raw;  =  -replace 'timeout /t 2 /nobreak , 'ping -n 3 127.0.0.1 -replace 'timeout /t 3 /nobreak , 'ping -n 4 127.0.0.1 ; Set-Content build.bat ;  = Get-Content build_dbg.bat -Raw;  =  -replace 'timeout /t 2 /nobreak , 'ping -n 3 127.0.0.1 -replace 'timeout /t 3 /nobreak , 'ping -n 4 127.0.0.1 ; Set-Content build_dbg.bat ; Write-Host FIXED

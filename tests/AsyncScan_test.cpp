@@ -892,6 +892,85 @@ static int test_live_layout_hides_entry_mid_scan()
 	return 1;
 }
 
+// Regression: live frames must honor the view's zoom target (rootfolder +
+// zoomlevel) so Zoom In/Out/Full work mid-scan.  A zoomed live frame lays
+// out only the zoom folder's entries, remaps their sources to it, applies
+// the hidden filter against it, and adds no <Free Space> entry.
+static int test_live_layout_zoomed_start_folder()
+{
+	std::wstring tempDir = CreateTempTestDirectory();
+	CreateDummyFile(tempDir + L"\\rootfile.txt", 100);
+	std::wstring sub = tempDir + L"\\sub";
+	CHECK(CreateDirectoryW(sub.c_str(), nullptr));
+	CreateDummyFile(sub + L"\\target.txt", 1000);
+	CreateDummyFile(sub + L"\\other.txt", 200);
+
+	AsyncScanEngine engine;
+	std::wstring preparedPath = PathUtil::PrepareLongPath(tempDir);
+	preparedPath = PathUtil::EnsureTrailingBackslash(preparedPath);
+	CHECK(engine.StartScan(preparedPath, 0, false, 2));
+	engine.WaitForCompletion();
+
+	TreemapConfig config;
+	std::vector<TreemapNode> nodes;
+	std::vector<std::wstring> names;
+	engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+
+	// Resolve the "sub" folder's CFolder from the full-view frame.
+	CFolder* subFolder = nullptr;
+	for (const auto& n : nodes) {
+		if (n.name != nullptr && wcscmp(n.name, L"sub") == 0
+			&& n.source != nullptr && n.index != (ui32)-1) {
+			subFolder = n.source->children[n.index];
+			break;
+		}
+	}
+	CHECK(subFolder != nullptr);
+
+	// Zoomed live frame (like ZoomIn mid-scan produces).
+	engine.GenerateLiveLayout(1024, 768, 1000, 500, config, nodes, names, subFolder, 1);
+	CHECK(!nodes.empty());
+	bool sawTarget = false, sawOther = false, sawRootFile = false, sawFree = false;
+	for (const auto& n : nodes) {
+		if (n.name == nullptr) continue;
+		if (wcscmp(n.name, L"target.txt") == 0) {
+			sawTarget = true;
+			CHECK(n.source == subFolder);
+		}
+		if (wcscmp(n.name, L"other.txt") == 0) sawOther = true;
+		if (wcscmp(n.name, L"rootfile.txt") == 0) sawRootFile = true;
+		if (wcscmp(n.name, L"<Free Space>") == 0) sawFree = true;
+	}
+	CHECK(sawTarget && sawOther);
+	CHECK(!sawRootFile);
+	CHECK(!sawFree);
+
+	// Hide target.txt inside the zoomed view, exactly like the view does.
+	struct NameHide {
+		CFolder* folder;
+		const wchar_t* name;
+		static bool Thunk(const void* context, CFolder* folder, ui32 index) {
+			const NameHide* h = (const NameHide*)context;
+			if (folder != h->folder || index >= folder->cur) return false;
+			return folder->names != nullptr && folder->names[index] != nullptr
+				&& wcscmp(folder->names[index], h->name) == 0;
+		}
+	} hide{ subFolder, L"target.txt" };
+	config.hiddenFilter = NameHide::Thunk;
+	config.hiddenContext = &hide;
+
+	engine.GenerateLiveLayout(1024, 768, 1000, 500, config, nodes, names, subFolder, 1);
+	for (const auto& n : nodes)
+		CHECK(n.name == nullptr || wcscmp(n.name, L"target.txt") != 0);
+
+	CStringArena arena;
+	CFolder* root = engine.DetachResult(arena);
+	CHECK(root != nullptr);
+	delete root;
+	DeleteTestDirectory(tempDir);
+	return 1;
+}
+
 int main()
 {
 	if (!test_missing_scan_root_is_not_success()) return 1;
@@ -911,6 +990,7 @@ int main()
 	if (!test_live_layout_survives_engine_destruction()) return 1;
 	if (!test_live_layout_hides_top_level_entry()) return 1;
 	if (!test_live_layout_hides_entry_mid_scan()) return 1;
+	if (!test_live_layout_zoomed_start_folder()) return 1;
 	printf("AsyncScan_test passed successfully.\n");
 	return 0;
 }

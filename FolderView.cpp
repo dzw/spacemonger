@@ -1489,7 +1489,12 @@ void CFolderView::UpdateLiveScanLayout(AsyncScanEngine& engine, ui64 totalspace,
 	selected = NULL;
 	lastcur = NULL;
 
-	engine.GenerateLiveLayout(m_width - 1 - GetBarWidth(), m_height - 1, totalspace, freespace, config, m_layoutNodes, m_liveNameStorage);
+	// Zoom-aware live frames: rootfolder is the zoom target (NULL at full
+	// view, where the engine's disk root is used) and zoomlevel its depth,
+	// mirroring the static ComputeLayout call in OnSize.
+	engine.GenerateLiveLayout(m_width - 1 - GetBarWidth(), m_height - 1,
+		totalspace, freespace, config, m_layoutNodes, m_liveNameStorage,
+		rootfolder, zoomlevel);
 
 	if (!selName.empty()) {
 		for (auto &n : m_layoutNodes) {
@@ -1522,10 +1527,20 @@ void CFolderView::SetDocument(CFreeDoc *doc)
 {
 	CFreeView::SetDocument(doc);
 
-	if (doc != NULL)
-		rootfolder = ((CFolderTree *)doc)->GetRoot();
-	else rootfolder = NULL;
-	zoomlevel = 0;
+	// Zoom state across the scan bracket SetDocument(NULL)/(doc):
+	// - Detaching (scan start) resets to full view -- the old tree, if any,
+	//   is about to be replaced.
+	// - Reattaching at scan end keeps a mid-scan zoom target: the zoom chain
+	//   (rootfolder, zoomlevel) points into the very tree the engine handed
+	//   back, so the zoomed view survives the scan completing.
+	// - Reattaching with NO tree (cancelled/failed scan deleted it) drops the
+	//   target, which would otherwise dangle.
+	CFolder *treeRoot = (doc != NULL)
+		? ((CFolderTree *)doc)->GetRoot() : NULL;
+	if (treeRoot == NULL || rootfolder == NULL) {
+		rootfolder = treeRoot;
+		zoomlevel = 0;
+	}
 
 	// A new tree invalidates the zoom history and any selection (which
 	// points into the previous layout's node vector).  Hidden entries are
@@ -1616,10 +1631,6 @@ void CFolderView::OnSize(UINT nType, int cx, int cy)
 
 void CFolderView::ZoomIn(const TreemapNode *folder)
 {
-	// A zoom mid-scan would flash and be clobbered by the next live frame,
-	// which rebuilds the layout from the engine root.
-	if (ScanInProgress()) return;
-
 	CFolderTree *doc = (CFolderTree *)GetDocument();
 	CFolder *oldroot = rootfolder;
 

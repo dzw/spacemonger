@@ -7,9 +7,12 @@ rem   - This machine's VS "18 2026" Community ships only Spectre-mitigated MFC
 rem     libraries, so MSBuild needs /p:SpectreMitigation=Spectre or it fails
 rem     with MSB8041. The GitHub Actions runners have regular MFC and use the
 rem     vs2022-* presets unchanged.
-rem   - If a SpaceMonger.exe from this tree is currently running, its file is
-rem     locked and the final link would fail with LNK1104. In that case the
-rem     binaries are built into build\vs2026-x64\Release-new\ instead.
+rem   - There is exactly ONE output directory: build\vs2026-x64\Release\.
+rem     A running SpaceMonger.exe from this tree locks its own file (LNK1104),
+rem     so this script ends same-tree instances before linking instead of
+rem     redirecting the build into a second directory (the old Release-new\
+rem     redirect left several divergent exes around and caused repeated
+rem     "the fix doesn't work" reports from stale binaries).
 rem
 rem  Usage:
 rem     build.bat          build Release + run the test suite
@@ -44,34 +47,42 @@ if not exist "%BUILDDIR%\CMakeCache.txt" (
     echo [1/3] Build tree already configured: %BUILDDIR%
 )
 
-rem --- Decide the output directory -------------------------------------------
-rem A running SpaceMonger.exe locks Release\SpaceMonger.exe (LNK1104). Build
-rem into Release-new\ when one is detected so the build never fails on it.
-set "OUTARGS="
-set "OUTDESC=build\vs2026-x64\Release\"
-tasklist 2>nul | findstr /I "SpaceMonger.exe" >nul
-if not errorlevel 1 (
-    echo A SpaceMonger.exe instance is running: Release\ is locked.
-    echo Building into build\vs2026-x64\Release-new\ instead.
-    set "OUTARGS=-p:OutDir=%BUILDDIR%\Release-new\\"
-    set "OUTDESC=build\vs2026-x64\Release-new\"
-	echo ^(Tests are skipped in this pass: they would run against the
-	echo  stale Release test binaries. Close the instances and re-run.^)
-	set "SKIP_TESTS=1"
+rem --- Make sure the output file is not locked ---------------------------------
+rem Only instances from THIS build tree lock Release\SpaceMonger.exe. End those
+rem automatically (copies from other locations, e.g. D:\ndisk, are left alone),
+rem then re-probe. If the instance runs elevated and cannot be ended, fail
+rem loudly instead of redirecting the build elsewhere.
+set "EXE=%BUILDDIR%\Release\SpaceMonger.exe"
+if exist "%EXE%" (
+    powershell -NoProfile -Command ^
+        "try { $fs = [IO.File]::Open('%EXE%', 'Open', 'ReadWrite', 'None'); $fs.Close() } catch { exit 1 }" >nul 2>nul
+    if errorlevel 1 (
+        echo A SpaceMonger.exe from this tree is running - ending it ...
+        powershell -NoProfile -Command ^
+            "Get-Process SpaceMonger -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '%BUILDDIR%\*' } | Stop-Process -Force" >nul 2>nul
+        ping -n 3 127.0.0.1 >nul
+        powershell -NoProfile -Command ^
+            "try { $fs = [IO.File]::Open('%EXE%', 'Open', 'ReadWrite', 'None'); $fs.Close() } catch { exit 1 }" >nul 2>nul
+        if errorlevel 1 (
+            echo ERROR: %EXE% is still locked - the instance runs elevated and
+            echo cannot be ended from this console. Close it manually and
+            echo run this script again.
+            exit /b 1
+        )
+        echo Instance ended.
+    )
 )
 
 rem --- Build -------------------------------------------------------------------
 echo [2/3] Building %CONFIG% ...
-cmake --build "%BUILDDIR%" --config %CONFIG% -- -p:SpectreMitigation=Spectre %OUTARGS%
+cmake --build "%BUILDDIR%" --config %CONFIG% -- -p:SpectreMitigation=Spectre
 if errorlevel 1 (
-    rem Transient LNK1104 happens when antivirus holds a freshly written exe,
-    rem or an instance was started between the lock check and the link. One
+    rem Transient LNK1104 happens when antivirus holds a freshly written exe.
     echo retry after a short wait.
-    timeout /t 3 /nobreak >nul
-    cmake --build "%BUILDDIR%" --config %CONFIG% -- -p:SpectreMitigation=Spectre %OUTARGS%
+    ping -n 4 127.0.0.1 >nul
+    cmake --build "%BUILDDIR%" --config %CONFIG% -- -p:SpectreMitigation=Spectre
     if errorlevel 1 (
-        echo ERROR: build failed. If the error is LNK1104 on SpaceMonger.exe,
-        echo close the running SpaceMonger instances and run this script again.
+        echo ERROR: build failed.
         exit /b 1
     )
 )
@@ -89,5 +100,6 @@ if not "%SKIP_TESTS%"=="1" (
 )
 
 echo.
-echo Build OK.  Executable: %OUTDESC%SpaceMonger.exe
+echo Build OK.  Executable: build\vs2026-x64\Release\SpaceMonger.exe
 endlocal
+

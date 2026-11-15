@@ -626,6 +626,12 @@ static LRESULT CALLBACK TipWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
 		}
 		return 0;
 
+	case WM_MOUSEACTIVATE:
+		// A tooltip must never take keyboard focus: clicks on the tip keep
+		// the focus in the main window (single-letter shortcuts depend on
+		// the focus never wandering into this popup).
+		return MA_NOACTIVATE;
+
 	default:
 		return ::DefWindowProc(hwnd, uMsg, wParam, lParam);
 	}
@@ -663,7 +669,7 @@ void WINAPI ::InitTipWnd(HINSTANCE inst)
 
 HWND WINAPI ::CreateTipWnd(HWND owner, const RECT *rect, BOOL showwnd)
 {
-	HWND hwnd = ::CreateWindowExW(WS_EX_TOPMOST, CLASSNAME, L"", WS_POPUP,
+	HWND hwnd = ::CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, CLASSNAME, L"", WS_POPUP,
 		rect->left, rect->top, rect->right-rect->left, rect->bottom-rect->top,
 		owner, NULL, theInst, NULL);
 	TipWndInfo *info = (TipWndInfo *)::GetWindowLongPtr(hwnd, GWLP_USERDATA);
@@ -715,7 +721,7 @@ CTipWnd::~CTipWnd()
 BOOL CTipWnd::Create(CWnd *owner, const RECT &rect, BOOL showwnd)
 {
 	CWnd *pWnd = this;
-	if (!pWnd->CreateEx(WS_EX_TOPMOST, CLASSNAME, L"", WS_POPUP, rect, owner, 0, NULL))
+	if (!pWnd->CreateEx(WS_EX_TOPMOST | WS_EX_NOACTIVATE, CLASSNAME, L"", WS_POPUP, rect, owner, 0, NULL))
 		return 0;
 	TipWndInfo *info = (TipWndInfo *)::GetWindowLongPtr(m_hWnd, GWLP_USERDATA);
 	if (info != NULL) info->owner = owner->m_hWnd;

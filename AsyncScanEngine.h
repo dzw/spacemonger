@@ -87,7 +87,13 @@ public:
 		ui64 freeDiskSpace,
 		const TreemapConfig& config,
 		std::vector<TreemapNode>& outNodes,
-		std::vector<std::wstring>& outNameStorage
+		std::vector<std::wstring>& outNameStorage,
+		// Optional zoom start: lay out from a folder inside the scan tree
+		// (the view's zoom target) instead of the tree root.  startDepth is
+		// the folder's depth, mirroring the static ComputeLayout call.  The
+		// <Free Space> extra entry is only added at the disk root.
+		CFolder* startFolder = nullptr,
+		int startDepth = 0
 	);
 #ifdef ASYNC_SCAN_BENCHMARK
 	unsigned int GetBenchmarkWorkerCount() const { return m_numThreads; }
