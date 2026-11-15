@@ -578,6 +578,26 @@ static ui64 ComputeLiveSizes(CFolder* folder)
 	return folder->size_self + total_children;
 }
 
+// The view keys its hidden-entry set (the Hide command) by (real folder,
+// index), but the live layout walks a borrowed copy of the root whose
+// top-level slots mirror the real root's arrays.  Without translation the
+// filter is called with the borrowed root and never matches, so Hide has no
+// effect on top-level entries mid-scan.  Deep entries already pass real
+// folders and are unaffected.
+struct LiveHiddenFilterAdapter {
+	bool (*userFilter)(const void *context, CFolder *folder, ui32 index);
+	const void *userContext;
+	CFolder *realRoot;
+	CFolder *borrowedRoot;
+};
+
+static bool LiveHiddenFilterThunk(const void *context, CFolder *folder, ui32 index)
+{
+	const LiveHiddenFilterAdapter *adapter = (const LiveHiddenFilterAdapter *)context;
+	if (folder == adapter->borrowedRoot) folder = adapter->realRoot;
+	return adapter->userFilter(adapter->userContext, folder, index);
+}
+
 void AsyncScanEngine::GenerateLiveLayout(
 	int w, int h,
 	ui64 totalDiskSpace,
@@ -649,7 +669,17 @@ void AsyncScanEngine::GenerateLiveLayout(
 			liveRoot.cur++;
 		}
 
-		TreemapEngine::ComputeLayout(0, 0, w, h, &liveRoot, 0, config, outNodes);
+		TreemapConfig liveConfig = config;
+		LiveHiddenFilterAdapter adapter;
+		if (config.hiddenFilter != nullptr) {
+			adapter.userFilter = config.hiddenFilter;
+			adapter.userContext = config.hiddenContext;
+			adapter.realRoot = m_rootFolder;
+			adapter.borrowedRoot = &liveRoot;
+			liveConfig.hiddenFilter = LiveHiddenFilterThunk;
+			liveConfig.hiddenContext = &adapter;
+		}
+		TreemapEngine::ComputeLayout(0, 0, w, h, &liveRoot, 0, liveConfig, outNodes);
 
 		// Detach the snapshot from the live tree: workers keep mutating folder
 		// arrays after this lock is released, and liveRoot dies with this frame.

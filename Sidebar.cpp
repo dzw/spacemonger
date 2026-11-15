@@ -451,7 +451,11 @@ void CSidebar::InsertTreeLevel(HTREEITEM parent, CFolder *folder)
 		ZeroMemory(&item, sizeof(item));
 		item.mask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE
 			| TVIF_PARAM | TVIF_CHILDREN;
-		item.pszText = kid->names[i];
+		// The entry's own name lives in the parent's names[] array; indexing
+		// the child's array with the parent's index read past its allocation
+		// and handed garbage pointers to TreeView_InsertItem (crash.log
+		// 0xC0000005 inside comctl32's item-text copy).
+		item.pszText = folder->names[i];
 		item.iImage = 0;
 		item.iSelectedImage = 0;
 		item.lParam = (LPARAM)kid;

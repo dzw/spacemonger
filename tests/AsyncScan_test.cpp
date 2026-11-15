@@ -742,6 +742,59 @@ static int test_access_denied_reports_scan_status()
 	return 1;
 }
 
+// Regression: Hide keys entries by the real root folder, but the live layout
+// walks a borrowed copy of the root whose top-level slots only mirror the
+// real root's arrays.  The filter must still match top-level entries (a
+// user-reported bug kept pagefile.sys visible mid-scan after pressing H).
+static int test_live_layout_hides_top_level_entry()
+{
+	std::wstring tempDir = CreateTempTestDirectory();
+	CreateDummyFile(tempDir + L"\\bigfile.txt", 900);
+	CreateDummyFile(tempDir + L"\\small.txt", 100);
+
+	AsyncScanEngine engine;
+	std::wstring preparedPath = PathUtil::PrepareLongPath(tempDir);
+	preparedPath = PathUtil::EnsureTrailingBackslash(preparedPath);
+	CHECK(engine.StartScan(preparedPath, 0, false, 2));
+	engine.WaitForCompletion();
+
+	TreemapConfig config;
+	std::vector<TreemapNode> nodes;
+	std::vector<std::wstring> names;
+	engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+
+	const TreemapNode* target = nullptr;
+	for (const auto& n : nodes) {
+		if (n.name != nullptr && wcscmp(n.name, L"bigfile.txt") == 0) {
+			target = &n;
+			break;
+		}
+	}
+	CHECK(target != nullptr && target->source != nullptr && target->index != (ui32)-1);
+
+	// Hide it exactly the way CFolderView::m_hiddenEntries does: by the
+	// (folder, index) pair the layout node reports.
+	struct HideEntry {
+		CFolder* folder;
+		ui32 index;
+		static bool Thunk(const void* context, CFolder* folder, ui32 index) {
+			const HideEntry* h = (const HideEntry*)context;
+			return h->folder == folder && h->index == index;
+		}
+	} hide{ target->source, target->index };
+	config.hiddenFilter = HideEntry::Thunk;
+	config.hiddenContext = &hide;
+
+	engine.GenerateLiveLayout(1024, 768, 0, 0, config, nodes, names);
+	CHECK(!nodes.empty());
+	for (const auto& n : nodes) {
+		CHECK(n.name == nullptr || wcscmp(n.name, L"bigfile.txt") != 0);
+	}
+
+	DeleteTestDirectory(tempDir);
+	return 1;
+}
+
 int main()
 {
 	if (!test_missing_scan_root_is_not_success()) return 1;
@@ -759,6 +812,7 @@ int main()
 	if (!test_live_layout_nested_folders()) return 1;
 	if (!test_live_layout_during_active_multilevel_scan()) return 1;
 	if (!test_live_layout_survives_engine_destruction()) return 1;
+	if (!test_live_layout_hides_top_level_entry()) return 1;
 	printf("AsyncScan_test passed successfully.\n");
 	return 0;
 }
