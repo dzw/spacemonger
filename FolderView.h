@@ -109,6 +109,7 @@ protected:
 	void MinimalRectOn(CDC *dc, const CRect &rect);
 	void MinimalRectOff(CDC *dc, const CRect &rect);
 	void MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOOL selected);
+	void MinimalDrawDisplayFolderText(CDC *pDC, const TreemapNode *cur, BOOL selected);
 	void AnimateBox(const CRect &start, const CRect &end);
 	void SetupInfoTip(const TreemapNode *cur);
 	void SetupNameTip(const TreemapNode *cur);

@@ -1273,8 +1273,14 @@ void CFolderView::OnDraw(CDC *pDC)
 	DrawBox(pDC->m_hDC, ColorFlat, 0, 0, m_width, m_height);
 	FillBox(pDC->m_hDC, ColorFlat, 1, 1, m_width-2, m_height-2);
 
+	// The original 2.1 paints in two passes (box graphics first, then all
+	// text) so a label drawn on one block is never overwritten by a
+	// neighbouring block's fill in dense areas.  Mirror that order.
 	for (const auto &cur : m_layoutNodes) {
 		MinimalDrawDisplayFolder(pDC, &cur, selected == &cur);
+	}
+	for (const auto &cur : m_layoutNodes) {
+		MinimalDrawDisplayFolderText(pDC, &cur, selected == &cur);
 	}
 
 	DrawTreemapBar(pDC);
@@ -1334,6 +1340,13 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 		}
 		else FillBox(pDC->m_hDC, brush, x + 2, y + 2, w - 4, h - 4);
 	}
+}
+
+// Text pass of the two-pass tree render: runs after every block's box
+// graphics are on screen, matching the original 2.1's paint order.
+void CFolderView::MinimalDrawDisplayFolderText(CDC *pDC, const TreemapNode *cur, BOOL sel)
+{
+	int x = cur->x, y = cur->y, w = cur->w + 1, h = cur->h + 1;
 
 	if (cur->name != NULL) {
 		CRgn rgn;
