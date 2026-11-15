@@ -190,8 +190,19 @@ the shipped binary:
       original shows TreeMap and Statistics as tabs above the main view. The
       Statistics view (file-type/size distribution) still needs behavioral
       analysis of the original binary.
-- [ ] **Location breadcrumb bar** (original 2.1 parity): a path bar under the
-      toolbar showing the current location with a dropdown.
+- [x] **Location bar** (original 2.1 parity) (2026-11-15)
+      The path row under the toolbar: a "Location" label with the classic
+      separator glyph, followed by an editable dropdown showing the folder
+      currently scanned. Typing a path and pressing Enter (or picking one from
+      the dropdown, which lists `settings.recent`) scans that folder through
+      `CSpaceMonger::ScanPath`, the same funnel the sidebar uses; an invalid
+      path reports `scan_path_error_format` and restores the previous text,
+      Escape reverts. The row is disabled while a scan runs, like the sidebar
+      and toolbar, and scales with DPI. The combo's edit control is subclassed
+      (`CLocationEdit`) so Enter/Escape reach the bar instead of the frame's
+      single-key accelerators. Input normalization (quotes from Explorer's
+      "Copy as path", forward slashes, `%VARS%`, bare drive letters) lives in
+      `LocationPath.h` and is covered by `LocationPath_test`.
 - [x] **64-bit (x64) and ARM64 Build Support**
       Implemented Win32, x64, and ARM64 build presets and CI builds. CI executes tests on x86/x64; ARM64 currently has build coverage only.
 - [x] **High-DPI Support (Per-Monitor V2) & Classic 3D Character Preservation**

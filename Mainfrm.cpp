@@ -81,6 +81,7 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	//SetIcon(hicon, 0);
 
 	if (!m_toolbar.Create(this)) return(-1);
+	if (!m_locationBar.Create(this)) return(-1);
 	if (!m_sidebar.Create(this)) return(-1);
 	if (!m_scanStatus.Create(this)) return(-1);
 	m_scanStatus.ShowWindow(SW_HIDE);
@@ -170,6 +171,15 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 	}
 	rectBorder.top += 28;
 
+	// The Location bar sits directly under the toolbar (original 2.1), full
+	// width, above the sidebar and the map band.
+	if (::IsWindow(m_locationBar.m_hWnd)) {
+		int locationHeight = m_locationBar.GetIdealHeight();
+		m_locationBar.SetWindowPos(NULL, 0, rectBorder.top, width, locationHeight,
+			SWP_NOZORDER | SWP_NOACTIVATE);
+		rectBorder.top += locationHeight;
+	}
+
 	// The scan status row docks along the bottom edge while a scan runs;
 	// the sidebar and the view band shrink to make room for it.
 	if (::IsWindow(m_scanStatus.m_hWnd) && m_scanStatus.IsVisible()) {
@@ -197,6 +207,7 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 		wnd = first;
 		while (1) {
 			if (wnd->m_hWnd != m_toolbar.m_hWnd && wnd->m_hWnd != m_scanNoticeButton.m_hWnd
+				&& wnd->m_hWnd != m_locationBar.m_hWnd
 				&& wnd->m_hWnd != m_sidebar.m_hWnd && wnd->m_hWnd != m_scanStatus.m_hWnd)
 				numwnds++;
 			if (wnd == last) break;
@@ -209,6 +220,7 @@ void CMainFrame::RecalcLayout(BOOL bNotify)
 		wndnum = 0, wnd = first;
 		while (1) {
 			if (wnd->m_hWnd != m_toolbar.m_hWnd && wnd->m_hWnd != m_scanNoticeButton.m_hWnd
+				&& wnd->m_hWnd != m_locationBar.m_hWnd
 				&& wnd->m_hWnd != m_sidebar.m_hWnd && wnd->m_hWnd != m_scanStatus.m_hWnd) {
 				wnd->SetWindowPos(NULL, rectBorder.left + (width * wndnum) / numwnds, rectBorder.top,
 					(width * (wndnum+1)) / numwnds - (width * wndnum) / numwnds,
@@ -347,6 +359,7 @@ LRESULT CMainFrame::OnDpiChanged(WPARAM wParam, LPARAM lParam)
 		SetWindowPos(NULL, prc->left, prc->top, prc->right - prc->left, prc->bottom - prc->top,
 			SWP_NOZORDER | SWP_NOACTIVATE);
 	}
+	if (::IsWindow(m_locationBar.m_hWnd)) m_locationBar.RecreateFonts();
 	RecalcLayout(0);
 	if (theApp.m_view != NULL) {
 		((CFolderView*)theApp.m_view)->RecreateFonts();

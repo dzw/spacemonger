@@ -251,6 +251,13 @@ int CFolderView::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	m_nametipwnd.SetHPadding(1);
 	m_nametipwnd.EnableWindow(0);
 
+	// The strip-button tip only appears through the autoshow timer machinery;
+	// without SetAutoShow it never shows at all.  It follows the infotip
+	// delay, like the original 2.1's toolbar tooltips.
+	m_bartip.SetAutoShow(1);
+	m_bartip.SetShowDelay(theApp.m_settings.infotip_delay);
+	m_bartip.EnableWindow(0);
+
 	return 0;
 }
 
@@ -661,7 +668,7 @@ void CFolderView::OnRButtonUp(UINT flags, CPoint point)
 	::AddMenuEntry(menu, ID_FILE_OPENNOTEPAD, CurLang->opennotepad, 0,
 		noTarget || scanActive || isFolder, 0);
 	::AddMenuEntry(menu, ID_FILE_HIDE, CurLang->hide, 0,
-		noTarget || scanActive, 0);
+		noTarget, 0);
 	::AddMenuEntry(menu, ID_FILE_COPYMOVE, CurLang->copymove, 0,
 		noTarget || scanActive
 		|| !SM_CanDeleteSelection(app->m_settings.disable_delete, cur != NULL), 0);
@@ -867,6 +874,77 @@ static CRect BarButtonRect(int btn, int barW, int dpi, int viewHeight)
 	return CRect(0, 0, 0, 0);
 }
 
+// Strip buttons whose artwork exists in the top toolbar bitmap reuse that
+// artwork instead of a hand-drawn glyph.  The TOOLBAR resource declares
+// 44x15 buttons (icon + label per cell); the icon occupies the left part of
+// each cell, so only that slice is blitted into the square strip button.
+static const int ToolbarCellW = 44;
+static const int ToolbarCellH = 15;
+
+struct ToolbarIconSlice {
+	int cell;		// toolbar image index (separators consume no image)
+	int left;		// icon offset inside the cell
+	int width;		// icon width
+};
+
+// Toolbar cells: 0 Open, 1 Reload, 2 Zoom Full, 3 Zoom In, 4 Zoom Out,
+// 5 Free Space, 6 Run or Open, 7 Delete, 8 Setup, 9 About.
+static BOOL GetToolbarIconSlice(int btn, ToolbarIconSlice *slice)
+{
+	switch (btn) {
+	case BARB_REFRESH:	*slice = { 1, 0, 11 }; return TRUE;
+	case BARB_ZOOMFULL:	*slice = { 2, 2, 11 }; return TRUE;
+	case BARB_ZOOMIN:	*slice = { 3, 2, 11 }; return TRUE;
+	case BARB_ZOOMOUT:	*slice = { 4, 2, 11 }; return TRUE;
+	case BARB_FREE:		*slice = { 5, 1, 13 }; return TRUE;
+	default: return FALSE;
+	}
+}
+
+// Cached copy of the current language's toolbar bitmap, reloaded when the
+// language switches the resource.
+static HBITMAP GetToolbarBitmap(void)
+{
+	static HBITMAP bitmap = NULL;
+	static int loadedId = 0;
+
+	if (bitmap != NULL && loadedId == CurLang->toolbar_bitmap_id) return bitmap;
+	if (bitmap != NULL) {
+		::DeleteObject(bitmap);
+		bitmap = NULL;
+	}
+	bitmap = (HBITMAP)::LoadImage(AfxGetInstanceHandle(),
+		MAKEINTRESOURCE(CurLang->toolbar_bitmap_id), IMAGE_BITMAP, 0, 0,
+		LR_CREATEDIBSECTION);
+	loadedId = (bitmap != NULL) ? CurLang->toolbar_bitmap_id : 0;
+	return bitmap;
+}
+
+// Draws the toolbar icon for a strip button, scaled with the button's DPI.
+// Returns FALSE when the button has no toolbar counterpart.
+static BOOL DrawToolbarIcon(HDC dc, int btn, const CRect &rc, int dpi)
+{
+	ToolbarIconSlice slice;
+	if (!GetToolbarIconSlice(btn, &slice)) return FALSE;
+	HBITMAP bitmap = GetToolbarBitmap();
+	if (bitmap == NULL) return FALSE;
+
+	int dstW = MulDiv(slice.width, dpi, 96);
+	int dstH = MulDiv(ToolbarCellH, dpi, 96);
+	if (dstW <= 0 || dstH <= 0) return FALSE;
+
+	HDC mem = ::CreateCompatibleDC(dc);
+	HGDIOBJ old = ::SelectObject(mem, bitmap);
+	::SetStretchBltMode(dc, COLORONCOLOR);
+	::StretchBlt(dc, rc.left + (rc.Width() - dstW) / 2,
+		rc.top + (rc.Height() - dstH) / 2, dstW, dstH,
+		mem, slice.cell * ToolbarCellW + slice.left, 0, slice.width, ToolbarCellH,
+		SRCCOPY);
+	::SelectObject(mem, old);
+	::DeleteDC(mem);
+	return TRUE;
+}
+
 // Draws one strip button glyph with GDI primitives.
 static void DrawBarGlyph(HDC dc, int btn, const CRect &rc, BOOL grayed)
 {
@@ -1051,7 +1129,7 @@ void CFolderView::DrawTreemapBar(CDC *dc)
 
 		if (btn >= BARB_MAP_FIRST)
 			DrawMapGlyph(dc->m_hDC, btn - BARB_MAP_FIRST, rc, pressed);
-		else
+		else if (!DrawToolbarIcon(dc->m_hDC, btn, rc, dpi))
 			DrawBarGlyph(dc->m_hDC, btn, rc, grayed);
 		y += btnH;
 	}
@@ -1310,22 +1388,25 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 				pDC->SelectClipRgn(NULL);
 				return;
 			}
+			// The original 2.1 shows each block's used (allocated) size in its
+			// top-right corner, when the block is wide enough to fit it.
+			if (cur->source != NULL && cur->index != (ui32)-1
+				&& h >= 12 && w >= 16) {
+				CString sizestring;
+				PrintFileSize(sizestring, cur->source->sizes[cur->index]);
+				size = pDC->GetTextExtent(sizestring);
+				if (size.cx <= w - 4)
+					pDC->TextOut(x + w - size.cx - 2, y + 1, sizestring);
+			}
 			if (!(cur->flags & 1) && h >= 36 && w >= 48 && cur->source != NULL && cur->index != (ui32)-1) {
-				// Enough room (probably) for the date and file size
+				// Enough room (probably) for the date; the size sits in the corner
 				CString string;
-				CSize size;
-				string.Empty();
-				PrintFileSize(string, cur->source->actualsizes[cur->index]);
-				size = pDC->GetTextExtent(string);
-				if (size.cx > w-2)
-					pDC->TextOut(x+2, ty+1, string);
-				else pDC->TextOut(x+(w-size.cx)/2, ty+1, string);
 				string.Empty();
 				PrintDate(string, cur->source->times[cur->index]);
 				size = pDC->GetTextExtent(string);
 				if (size.cx > w-2)
-					pDC->TextOut(x+2, ty+11, string);
-				else pDC->TextOut(x+(w-size.cx)/2, ty+11, string);
+					pDC->TextOut(x+2, ty+1, string);
+				else pDC->TextOut(x+(w-size.cx)/2, ty+1, string);
 				ty -= 12;
 			}
 			oldNameFont = ::SelectObject(pDC->GetSafeHdc(), nameFont);
@@ -1381,6 +1462,8 @@ void CFolderView::UpdateLiveScanLayout(AsyncScanEngine& engine, ui64 totalspace,
 	config.sizemode = mapmode;
 	config.offsetX = GetBarWidth();
 	config.dpi = (int)GetWindowDpi(m_hWnd);
+	config.hiddenFilter = HiddenFilter;
+	config.hiddenContext = this;
 
 	// Preserve the selection across live frames by re-resolving it by name:
 	// the node vector is rebuilt every frame, invalidating any pointer.
@@ -1473,6 +1556,7 @@ void CFolderView::OnUpdate(CFreeDoc *doc)
 
 	m_infotipwnd.SetShowDelay(theApp.m_settings.infotip_delay);
 	m_nametipwnd.SetShowDelay(theApp.m_settings.nametip_delay);
+	m_bartip.SetShowDelay(theApp.m_settings.infotip_delay);
 }
 
 void CFolderView::OnSize(UINT nType, int cx, int cy)

@@ -682,7 +682,7 @@ void CSpaceMonger::OnFileOpenNotepad(void)
 void CSpaceMonger::OnFileHide(void)
 {
 	CFolderView *fv = (CFolderView *)m_view;
-	if (fv == NULL || ScanActive() || fv->selected == NULL) return;
+	if (fv == NULL || fv->selected == NULL) return;
 	fv->HideSelection();
 }
 
@@ -781,6 +781,15 @@ void CSpaceMonger::OnSidebarRecentRemove(void)
 	SaveSettings();
 }
 
+void CSpaceMonger::ScanPath(const wchar_t *path)
+{
+	CFolderTree *ft = (CFolderTree *)m_document;
+
+	if (ft == NULL || path == NULL || path[0] == 0 || ft->m_scanning) return;
+	ft->m_path = path;
+	OnFileRefresh();
+}
+
 void CSpaceMonger::OnFileRefresh(void)
 {
 	CFolderTree *ft = (CFolderTree *)m_document;
@@ -795,6 +804,10 @@ void CSpaceMonger::OnFileRefresh(void)
 	// row (and its Cancel button) stays clickable.
 	frame->m_sidebar.EnableWindow(0);
 	frame->m_toolbar.EnableWindow(0);
+	if (::IsWindow(frame->m_locationBar.m_hWnd)) {
+		frame->m_locationBar.EnableWindow(0);
+		frame->m_locationBar.SetPath(ft->m_path);
+	}
 	m_view->SetDocument(NULL);
 	m_view->UpdateWindow();
 
@@ -804,6 +817,10 @@ void CSpaceMonger::OnFileRefresh(void)
 	ft->UpdateAllViews();
 	frame->m_sidebar.EnableWindow(1);
 	frame->m_toolbar.EnableWindow(1);
+	if (::IsWindow(frame->m_locationBar.m_hWnd)) {
+		frame->m_locationBar.EnableWindow(1);
+		frame->m_locationBar.SetPath(ft->m_path);
+	}
 
 	// Successful scans land at the top of the sidebar's Recent list.
 	if (scanned && ft->m_path.GetLength() > 0 && !m_emergency)
@@ -977,6 +994,7 @@ void CSpaceMonger::OnSettings(void)
 			((CFolderView *)m_view)->UpdateTitleBar();
 		}
 		((CMainFrame *)m_mainframe)->m_toolbar.Reload();
+		((CMainFrame *)m_mainframe)->m_locationBar.RefreshLanguage();
 	}
 }
 
@@ -1060,7 +1078,8 @@ void GeneralIgnoreUpdate(CCmdUI *ui)
 		if (cur == NULL || (cur->flags & 1) != 0 || ScanActive()) ui->Enable(0);
 	}
 	else if (ui->m_nID == ID_FILE_HIDE) {
-		if (cur == NULL || ScanActive()) ui->Enable(0);
+		// Hide only adds to the view's hidden-entry set, so it is safe mid-scan.
+		if (cur == NULL) ui->Enable(0);
 	}
 	else if (ui->m_nID == ID_FILE_COPYMOVE) {
 		if (cur == NULL || ScanActive()

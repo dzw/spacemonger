@@ -69,6 +69,10 @@ public:
 	// current selection and prunes it from the in-memory tree.
 	void DeleteSelection(BOOL hard);
 
+	// Scans the given folder path: the single entry point shared by the
+	// Location bar, the sidebar and the rest of the commands.
+	void ScanPath(const wchar_t *path);
+
 	CFrameWnd *m_mainframe;
 	CFreeDoc *m_document;
 	CFreeView *m_view;

@@ -543,13 +543,9 @@ void CSidebar::RefreshRecent(void)
 void CSidebar::ScanPath(const wchar_t *path)
 {
 	CSpaceMonger *app = (CSpaceMonger *)AfxGetApp();
-	CFolderTree *ft;
 
-	if (app == NULL || path == NULL || path[0] == 0) return;
-	ft = (CFolderTree *)app->m_document;
-	if (ft == NULL) return;
-	ft->m_path = path;
-	app->OnFileRefresh();
+	if (app == NULL) return;
+	app->ScanPath(path);
 }
 
 // Matches the Select Drive dialog: a click only selects the drive, and a

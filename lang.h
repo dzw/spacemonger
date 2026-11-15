@@ -56,6 +56,7 @@ struct Lang {
 	const wchar_t *map_physical, *map_logical, *map_union, *map_log, *map_folder;
 	const wchar_t *drive_not_ready_format, *scan_failed_path_format;
 	const wchar_t *deleteperm;
+	const wchar_t *location;
 };
 
 struct LangEntry {

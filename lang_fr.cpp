@@ -108,4 +108,5 @@ Lang LangFr = {
 	L"Le lecteur %s: n'est pas disponible pour le moment. La liste a été actualisée.",
 	L"L'analyse de «%s» n'a pas pu aboutir (erreur Windows %lu).",
 	L"Supprimer définitivement\tCtrl+Suppr",
+	L"Emplacement",
 };

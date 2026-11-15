@@ -119,6 +119,7 @@ Lang LangUs = {
 	L"Drive %s: is not available right now. The drive list has been refreshed.",
 	L"The scan of \"%s\" could not be completed (Windows error %lu).",
 	L"Delete Permanently\tCtrl+Del",
+	L"Location",
 };
 
 static const wchar_t *ukcolornames[] = {
@@ -211,5 +212,6 @@ Lang LangUk = {
 	L"Drive %s: is not available right now. The drive list has been refreshed.",
 	L"The scan of \"%s\" could not be completed (Windows error %lu).",
 	L"Delete Permanently\tCtrl+Del",
+	L"Location",
 };
 

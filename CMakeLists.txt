@@ -44,6 +44,9 @@ set(SPACEMONGER_SOURCES
   Freeview.cpp
   lang_en.cpp
   lang_fr.cpp
+  LocationBar.cpp
+  LocationBar.h
+  LocationPath.h
   Mainfrm.cpp
   PathUtil.cpp
   ScanStatusBar.cpp
@@ -308,6 +311,18 @@ set_target_properties(PathList_test PROPERTIES
   MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
 add_test(NAME PathList_test COMMAND PathList_test)
+
+add_executable(LocationPath_test
+  tests/LocationPath_test.cpp
+  LocationPath.h
+)
+target_include_directories(LocationPath_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(LocationPath_test PRIVATE WIN32 _WINDOWS UNICODE _UNICODE)
+target_compile_options(LocationPath_test PRIVATE /W3 /EHsc)
+set_target_properties(LocationPath_test PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+add_test(NAME LocationPath_test COMMAND LocationPath_test)
 
 add_executable(CrashLog_test
   tests/CrashLog_test.cpp

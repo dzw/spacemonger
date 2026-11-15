@@ -14,6 +14,7 @@
 #include "ScanNotice.h"
 #include "Sidebar.h"
 #include "ScanStatusBar.h"
+#include "LocationBar.h"
 
 #define WM_SCAN_NOTICE_CLICKED (WM_APP + 42)
 
@@ -84,6 +85,7 @@ protected:
 
 public:
 	CMainToolBar m_toolbar;
+	CLocationBar m_locationBar;
 	CSidebar m_sidebar;
 	CScanStatusBar m_scanStatus;
 
