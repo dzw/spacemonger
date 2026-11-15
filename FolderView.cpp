@@ -267,6 +267,15 @@ void CFolderView::OnDestroy()
 	CFreeView::OnDestroy();
 }
 
+// True while CFolderTree::LoadTree is running. Live-scan layout nodes point
+// into the engine's internal tree, so interactions that assume the document
+// tree must be refused while a scan is in flight.
+static BOOL ScanInProgress(void)
+{
+	CFolderTree *ft = (CFolderTree *)theApp.m_document;
+	return ft != NULL && ft->m_scanning;
+}
+
 const TreemapNode *CFolderView::GetDisplayFolderFromPoint(const CPoint &point)
 {
 	return TreemapEngine::HitTestItem(m_layoutNodes, point.x, point.y);
@@ -1418,10 +1427,13 @@ void CFolderView::SetDocument(CFreeDoc *doc)
 	else rootfolder = NULL;
 	zoomlevel = 0;
 
-	// A new tree invalidates the zoom history and the hidden-entry set.
+	// A new tree invalidates the zoom history, the hidden-entry set, and any
+	// selection (which points into the previous layout's node vector).
 	m_zoomBack.clear();
 	m_zoomForward.clear();
 	m_hiddenEntries.clear();
+	selected = NULL;
+	lastcur = NULL;
 
 	UpdateTitleBar();
 	OnSize(0, m_width, m_height);
@@ -1446,6 +1458,11 @@ void CFolderView::SetPalette(void)
 
 void CFolderView::OnUpdate(CFreeDoc *doc)
 {
+	// While a live scan owns the layout, re-laying out from the detached
+	// (NULL) tree would blank the live frame; display toggles made mid-scan
+	// take effect on the next live frame instead.
+	if (doc == NULL && ScanInProgress()) return;
+
 	UpdateTitleBar();
 
 	OnSize(0, m_width, m_height);
@@ -1494,6 +1511,10 @@ void CFolderView::OnSize(UINT nType, int cx, int cy)
 
 void CFolderView::ZoomIn(const TreemapNode *folder)
 {
+	// A zoom mid-scan would flash and be clobbered by the next live frame,
+	// which rebuilds the layout from the engine root.
+	if (ScanInProgress()) return;
+
 	CFolderTree *doc = (CFolderTree *)GetDocument();
 	CFolder *oldroot = rootfolder;
 
@@ -1635,6 +1656,9 @@ void CFolderView::ZoomToFolder(CFolder *target)
 	const TreemapNode *node;
 
 	if (target == NULL || doc == NULL) return;
+	// A zoom mid-scan would flash and be clobbered by the next live frame,
+	// which rebuilds the layout from the engine root.
+	if (ScanInProgress()) return;
 	if (target == doc->GetRoot() || target->parent == NULL) {
 		ZoomFull();
 		return;

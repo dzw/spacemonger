@@ -126,6 +126,19 @@ the shipped binary:
 
 ## Platform & UI Modernization
 
+- [x] **Treemap clickable during scans (original 2.1 parity)** (2026-11-15)
+      The original 2.1 binary contains no EnableWindow calls at all, so its
+      map window is never disabled while a scan runs. OnFileRefresh no longer
+      disables the view: live nodes can be selected, hovered, tipped, and
+      right-clicked mid-scan (the live-layout data layer and the scanActive
+      menu/command gating from the interactive-treemap entry below already
+      support this). Zoom is refused while CFolderTree::m_scanning is set
+      (ZoomIn / ZoomToFolder), because each live frame rebuilds the layout
+      from the engine root and would clobber a zoom within 250 ms; display
+      toggles made mid-scan (G/F/map mode) take effect on the next live
+      frame instead of blanking it. SetDocument now also clears the
+      selection, closing a stale-pointer path when a scan fails before its
+      first live frame.
 - [x] **Left toolbar strip in the treemap + five size-map modes** (2026-11-15)
       The original 2.1's vertical strip on the treemap's left edge: cursor and
       zoom-to-region tools (drag a rectangle to zoom into the folder under

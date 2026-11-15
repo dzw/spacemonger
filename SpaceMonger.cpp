@@ -789,10 +789,10 @@ void CSpaceMonger::OnFileRefresh(void)
 
 	if (ft == NULL || ft->m_scanning) return;	// no re-entrant scans
 
-	// Disable the interactive surfaces during the scan, but leave the frame
-	// itself enabled so the bottom scan status row (and its Cancel button)
-	// stays clickable.
-	m_view->EnableWindow(0);
+	// Like the original 2.1 (which never disables its map window), the view
+	// stays enabled during the scan so live nodes can be clicked and
+	// selected. The frame itself stays enabled so the bottom scan status
+	// row (and its Cancel button) stays clickable.
 	frame->m_sidebar.EnableWindow(0);
 	frame->m_toolbar.EnableWindow(0);
 	m_view->SetDocument(NULL);
@@ -802,7 +802,6 @@ void CSpaceMonger::OnFileRefresh(void)
 	scanned = ft->LoadTree(ft->m_path, 1);
 	m_view->SetDocument(m_document);
 	ft->UpdateAllViews();
-	m_view->EnableWindow(1);
 	frame->m_sidebar.EnableWindow(1);
 	frame->m_toolbar.EnableWindow(1);
 
