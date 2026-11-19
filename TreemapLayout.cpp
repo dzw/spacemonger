@@ -250,13 +250,12 @@ static void SizeFolders(
 		x2 = x; y2 = y + split; w2 = w; h2 = h - split;
 	}
 
-	// Subdivision continues well below the density minimum (hmin/vmin only
-	// gate expanding a child folder's contents).  The original 2.1 keeps
-	// splitting until cells are a few pixels wide, which is what produces
-	// its dense micro-box texture and the clipped labels on small blocks;
-	// collapsing a whole sub-threshold region into one flat slab (the old
-	// behaviour) made dense folders look like a handful of empty plates.
-	// The floor bounds the node count to roughly area/(floor*floor).
+	// Subdivision continues below the density minimum (hmin/vmin only gate
+	// expanding a child folder's contents).  Once a region is a few pixels
+	// wide the remaining entries are dropped: 2.1's draw loop skips every
+	// file below the view's minimum cell size (dword_53677C/536780), so the
+	// folder body underneath shows as one flat block.  The floor keeps the
+	// node count bounded to roughly area/(floor*floor).
 	const int floorW = 4, floorH = 4;
 
 	// Subdivide list1
@@ -271,9 +270,6 @@ static void SizeFolders(
 			ComputeLayoutInternal(x1 + 3, y1 + 14, w1 - 6, h1 - 17,
 				folder->children[index[0]], depth + 1, config, hmin, vmin, cache, outNodes);
 		}
-	} else if (numlist1 > 0) {
-		// More items than remaining pixels: one depth-colored slab.
-		AddNode(outNodes, folder, (ui32)-1, depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1, TREEMAP_FLAG_NONE, config);
 	}
 
 	// Subdivide list2
@@ -288,8 +284,6 @@ static void SizeFolders(
 			ComputeLayoutInternal(x2 + 3, y2 + 14, w2 - 6, h2 - 17,
 				folder->children[index[numlist1]], depth + 1, config, hmin, vmin, cache, outNodes);
 		}
-	} else if (numlist2 > 0) {
-		AddNode(outNodes, folder, (ui32)-1, depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2, TREEMAP_FLAG_NONE, config);
 	}
 }
 

@@ -1297,13 +1297,27 @@ void CFolderView::OnDraw(CDC *pDC)
 
 	m_icons.EnsureLoaded();
 
+	// 2.1 skips drawing any file whose box falls below the view's minimum
+	// cell size (the dword_53677C/536780 window, 16 x 12 px at 96 DPI for the
+	// default density).  Folders and special blocks always draw, which is why
+	// dense folders show a flat colored body with only their largest entries.
+	int dpi = (int)GetWindowDpi(m_hWnd);
+	const int minCellW = MulDiv(16, dpi, 96);
+	const int minCellH = MulDiv(12, dpi, 96);
+
 	// The original 2.1 paints in two passes (box graphics first, then all
 	// text) so a label drawn on one block is never overwritten by a
 	// neighbouring block's fill in dense areas.  Mirror that order.
 	for (const auto &cur : m_layoutNodes) {
+		if (!cur.IsFolder() && !cur.IsSpecial()
+			&& (cur.w + 1 < minCellW || cur.h + 1 < minCellH))
+			continue;
 		MinimalDrawDisplayFolder(pDC, &cur, selected == &cur);
 	}
 	for (const auto &cur : m_layoutNodes) {
+		if (!cur.IsFolder() && !cur.IsSpecial()
+			&& (cur.w + 1 < minCellW || cur.h + 1 < minCellH))
+			continue;
 		MinimalDrawDisplayFolderText(pDC, &cur, selected == &cur);
 	}
 
@@ -1320,26 +1334,30 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 		DrawBox(pDC->m_hDC, black, x, y, w, h);
 
 	if (w > 2 && h > 2) {
-		COLORREF color, bright, dark;
-		CBrush brush, bbrush, dbrush;
+		COLORREF color, bright, dark, bodycolor;
+		CBrush brush, bbrush, dbrush, bodybrush;
 		int colortype = (cur->flags & 1) ? theApp.m_settings.folder_color
 			: theApp.m_settings.file_color;
 
 		if (sel && !(cur->flags & 2))
-			color = bright = dark = RGB(0,0,0);
+			color = bright = dark = bodycolor = RGB(0,0,0);
 		else if (cur->depth != -1) {
 			if (colortype == 0) {
 				color = BoxColors[cur->depth & 7];
 				bright = BoxColors[(cur->depth & 7) + 8];
 				dark = BoxColors[(cur->depth & 7) + 16];
+				// 2.1 paints a folder's body with the next palette entry (the
+				// color its children will carry), while the 12 px header band
+				// keeps the folder's own shade.
+				bodycolor = BoxColors[(cur->depth + 1) & 7];
 			}
 			else if (colortype == 1) {
-				color = GetSysColor(COLOR_3DFACE);
+				color = bodycolor = GetSysColor(COLOR_3DFACE);
 				bright = GetSysColor(COLOR_3DHILIGHT);
 				dark = GetSysColor(COLOR_3DSHADOW);
 			}
 			else {
-				color = FixedColors[colortype-2];
+				color = bodycolor = FixedColors[colortype-2];
 				bright = FixedColors[colortype-2 + 10];
 				dark = FixedColors[colortype-2 + 20];
 			}
@@ -1348,11 +1366,12 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 				else bright = color, color = dark;
 			}
 		}
-		else color = bright = dark = GetSysColor(COLOR_3DFACE);
+		else color = bright = dark = bodycolor = GetSysColor(COLOR_3DFACE);
 
 		brush.CreateSolidBrush(color);
 		bbrush.CreateSolidBrush(bright);
 		dbrush.CreateSolidBrush(dark);
+		bodybrush.CreateSolidBrush(bodycolor);
 
 		DrawDualBox(pDC->m_hDC, bbrush, dbrush, x + 1, y + 1, w - 2, h - 2);
 		if (cur->flags & 1) {
@@ -1361,7 +1380,7 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 			// folder glyph); children begin at y+14.
 			FillBox(pDC->m_hDC, brush, x + 2, y + 2, w - 4, 12);
 			if (h > 17 && w > 6) {
-				FillBox(pDC->m_hDC, ColorFlat, x + 3, y + 14, w - 6, h - 17);
+				FillBox(pDC->m_hDC, bodybrush, x + 3, y + 14, w - 6, h - 17);
 			}
 		}
 		else FillBox(pDC->m_hDC, brush, x + 2, y + 2, w - 4, h - 4);

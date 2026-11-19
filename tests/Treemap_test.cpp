@@ -427,8 +427,10 @@ static int test_subthreshold_regions_subdivide_to_micro_boxes()
 		CHECK(n.w > 0 && n.h > 0);
 	}
 
-	// A huge entry count in a tiny region hits the 4x4 floor and falls back
-	// to placeholder slabs, which bounds the node count.
+	// A huge entry count in a tiny region hits the 4x4 floor; the entries
+	// that no longer fit are dropped rather than collapsed into placeholder
+	// slabs.  2.1's draw loop skips every cell below its minimum size, so
+	// the folder body alone shows through there.
 	CStringArena denseArena;
 	CFolder dense;
 	for (int i = 0; i < 4000; i++) {
@@ -440,10 +442,11 @@ static int test_subthreshold_regions_subdivide_to_micro_boxes()
 	nodes.clear();
 	TreemapEngine::ComputeLayout(0, 0, 200, 200, &dense, 0, config, nodes);
 	CHECK(nodes.size() < 200 * 200 / 4);	// far below one node per pixel
-	bool sawPlaceholder = false;
-	for (const auto &n : nodes)
-		if (n.name == nullptr && n.index == (ui32)-1) sawPlaceholder = true;
-	CHECK(sawPlaceholder);
+	CHECK(nodes.size() < 4000);				// surplus entries were dropped
+	for (const auto &n : nodes) {
+		CHECK(n.name != nullptr);
+		CHECK(n.index != (ui32)-1);
+	}
 
 	return 1;
 }
