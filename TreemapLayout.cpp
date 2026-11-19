@@ -318,11 +318,15 @@ static void ComputeLayoutInternal(
 	// out in name order.
 	std::vector<size_t> order(indices.size());
 	for (size_t i = 0; i < order.size(); i++) order[i] = i;
+	// The comparator must only read state that does not change while sorting:
+	// reading `order` itself violates strict weak ordering (the same pair can
+	// compare differently as elements move), which makes MSVC's insertion
+	// sort walk off the front of the range and read garbage indices.
 	std::stable_sort(order.begin(), order.end(),
-		[folder, &weights, &order](size_t a, size_t b) {
+		[&](size_t a, size_t b) {
 		if (weights[a] != weights[b]) return weights[a] > weights[b];
-		const wchar_t *na = folder->names[order[a]];
-		const wchar_t *nb = folder->names[order[b]];
+		const wchar_t *na = folder->names[indices[a]];
+		const wchar_t *nb = folder->names[indices[b]];
 		if (na == nullptr || nb == nullptr) return na != nullptr;
 		return _wcsicmp(na, nb) < 0;
 	});
