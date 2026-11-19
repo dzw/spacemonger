@@ -120,7 +120,10 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace)
 				if (progress.bytesScanned != last_render_bytes || entries != last_render_entries) {
 					last_render_bytes = progress.bytesScanned;
 					last_render_entries = entries;
-					fv->UpdateLiveScanLayout(engine, totalspace, freespace);
+					// Free space belongs to the volume, not to a folder scan;
+					// passing 0 keeps the live map consistent with the final
+					// tree, which only adds it at a volume root.
+					fv->UpdateLiveScanLayout(engine, totalspace, isVolumeRoot ? freespace : 0);
 				}
 			}
 		}
@@ -180,7 +183,9 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace)
 
 	if (status != NULL) status->UpdateFromProgress(finalProgress, usedspace);
 
-	if (includespace
+	// SpaceMonger 2.1 only accounts for drive free space when the scan root is
+	// the volume itself; a subfolder scan maps just the folder contents.
+	if (includespace && isVolumeRoot
 		&& !root->AddFileWithArena(nameArena, L"<<<<<<<<<<<<<<<<<<<<", 1, freespace, freespace, 0)) {
 		delete root;
 		nameArena.Reset();

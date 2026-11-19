@@ -81,11 +81,11 @@ static int test_single_folder_with_children()
 	CHECK(nodes[0].w == 800 && nodes[0].h == 600);
 	CHECK(nodes[0].depth == 0);
 
-	// Inner file should have margin offset (x+3, y+12, w-6, h-15)
+	// Inner file should have margin offset (x+3, y+14, w-6, h-17)
 	CHECK(!nodes[1].IsFolder());
 	CHECK(wcscmp(nodes[1].name, L"inner.txt") == 0);
-	CHECK(nodes[1].x == 3 && nodes[1].y == 12);
-	CHECK(nodes[1].w == 800 - 6 && nodes[1].h == 600 - 15);
+	CHECK(nodes[1].x == 3 && nodes[1].y == 14);
+	CHECK(nodes[1].w == 800 - 6 && nodes[1].h == 600 - 17);
 	CHECK(nodes[1].depth == 1);
 
 	return 1;
@@ -328,10 +328,10 @@ static int test_multi_level_nesting()
 
 	// Check cumulative margin nesting:
 	// Level 1: (0, 0, 800, 600)
-	// Level 2: (3, 12, 794, 585)
-	// deep.dat: (3+3, 12+12, 794-6, 585-15) = (6, 24, 788, 570)
-	CHECK(nodes[1].x == 3 && nodes[1].y == 12 && nodes[1].w == 794 && nodes[1].h == 585);
-	CHECK(nodes[2].x == 6 && nodes[2].y == 24 && nodes[2].w == 788 && nodes[2].h == 570);
+	// Level 2: (3, 14, 794, 583)
+	// deep.dat: (3+3, 14+14, 794-6, 583-17) = (6, 28, 788, 566)
+	CHECK(nodes[1].x == 3 && nodes[1].y == 14 && nodes[1].w == 794 && nodes[1].h == 583);
+	CHECK(nodes[2].x == 6 && nodes[2].y == 28 && nodes[2].w == 788 && nodes[2].h == 566);
 
 	return 1;
 }
@@ -574,12 +574,12 @@ static int test_size_modes_and_offsets()
 	TreemapConfig config;
 	config.dpi = 96;
 
-	// Logical: a.txt dominates (8000 of 8800).
+	// Logical: KiB-bucketed weights (8 vs 1) give a.txt 8/9 of the width.
 	config.sizemode = SIZEMODE_LOGICAL;
 	TreemapEngine::ComputeLayout(0, 0, 800, 600, &root, 0, config, nodes);
 	CHECK(nodes.size() == 2);
 	CHECK(wcscmp(nodes[0].name, L"a.txt") == 0);
-	CHECK(nodes[0].w == 800 * 8000 / 8800);
+	CHECK(nodes[0].w == 800 * 8 / 9);
 
 	// Physical: b.txt dominates (allocated 8000 of 8800).
 	config.sizemode = SIZEMODE_PHYSICAL;

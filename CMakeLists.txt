@@ -40,6 +40,7 @@ set(SPACEMONGER_SOURCES
   FolderEntryArrays.cpp
   FolderTree.cpp
   FolderView.cpp
+  IconAtlas.cpp
   Freedoc.cpp
   Freeview.cpp
   lang_en.cpp
@@ -76,10 +77,11 @@ target_compile_definitions(SpaceMonger PRIVATE WIN32 _WINDOWS UNICODE _UNICODE S
 target_compile_options(SpaceMonger PRIVATE /W3 /EHsc /utf-8)
 target_precompile_headers(SpaceMonger PRIVATE Stdafx.h)
 # Map/Disconnect Network Drive dialogs (the original 2.1 imported MPR.dll for these).
-target_link_libraries(SpaceMonger PRIVATE mpr)
+target_link_libraries(SpaceMonger PRIVATE mpr windowscodecs msimg32)
 set_source_files_properties(PathUtil.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(AsyncScanEngine.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(Folder.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(IconAtlas.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(TreemapLayout.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_target_properties(SpaceMonger PROPERTIES
   MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"

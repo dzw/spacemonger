@@ -315,8 +315,10 @@ void AsyncScanEngine::ScanSubtree(size_t workerIndex, CFolder* folder, std::wstr
 			SM_FILE_SIZE_INFO sizeinfo;
 			SM_LoadFileSizeInfoW(path.c_str(), &finddata, &sizeinfo);
 
-			ui64 actualsize = (ui64)SM_GetLogicalFileSize(&sizeinfo);
-			ui64 size = (ui64)SM_ChooseDisplayedFileSize(&sizeinfo, m_clusterMask, m_aligned);
+			// sizes[] carries exact logical bytes (2.1 labels and map weights);
+			// actualsizes[] carries the on-disk size used by the physical map.
+			ui64 actualsize = (ui64)SM_ChooseDisplayedFileSize(&sizeinfo, m_clusterMask, m_aligned);
+			ui64 size = (ui64)SM_GetLogicalFileSize(&sizeinfo);
 
 			BOOL added;
 			{

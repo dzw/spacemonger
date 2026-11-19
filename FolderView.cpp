@@ -479,6 +479,28 @@ static void PrintFileSize(CString &string, ui64 size)
 	string += sizestring;
 }
 
+// The original 2.1 labels file blocks with the exact byte count ("60,721
+// bytes"), unlike its folder headers, which use the Kb/Mb/Gb form above.
+static void PrintExactBytes(CString &string, ui64 size)
+{
+	wchar_t digits[64];
+	int n = 0, group = 0;
+	do {
+		if (++group == 4) {
+			digits[n++] = (wchar_t)(unsigned char)CurLang->digitcomma;
+			group = 1;
+		}
+		digits[n++] = (wchar_t)(L'0' + (int)(size % 10));
+		size /= 10;
+	} while (size != 0 && n < 60);
+	wchar_t ordered[64];
+	for (int i = 0; i < n; ++i) ordered[i] = digits[n - 1 - i];
+	ordered[n] = 0;
+	string += ordered;
+	string += L" ";
+	string += CurLang->bytes;
+}
+
 static void PrintDate(CString &string, ui64 time)
 {
 	if (time == 0) return;
@@ -524,7 +546,7 @@ void CFolderView::SetupInfoTip(const TreemapNode *cur)
 	if (theApp.m_settings.infotip_flags & (TIP_NAME|TIP_PATH))
 		string += '\n';
 	if (theApp.m_settings.infotip_flags & TIP_SIZE)
-		PrintFileSize(string, cur->source->actualsizes[cur->index]);
+		PrintFileSize(string, cur->source->sizes[cur->index]);
 	if (theApp.m_settings.infotip_flags & TIP_ATTRIB) {
 		if ((theApp.m_settings.infotip_flags & TIP_SIZE)
 			&& info.dwFileAttributes != 0) string += L"  /  ";
@@ -1273,6 +1295,8 @@ void CFolderView::OnDraw(CDC *pDC)
 	DrawBox(pDC->m_hDC, ColorFlat, 0, 0, m_width, m_height);
 	FillBox(pDC->m_hDC, ColorFlat, 1, 1, m_width-2, m_height-2);
 
+	m_icons.EnsureLoaded();
+
 	// The original 2.1 paints in two passes (box graphics first, then all
 	// text) so a label drawn on one block is never overwritten by a
 	// neighbouring block's fill in dense areas.  Mirror that order.
@@ -1333,9 +1357,11 @@ void CFolderView::MinimalDrawDisplayFolder(CDC *pDC, const TreemapNode *cur, BOO
 		DrawDualBox(pDC->m_hDC, bbrush, dbrush, x + 1, y + 1, w - 2, h - 2);
 		if (cur->flags & 1) {
 			DrawBox(pDC->m_hDC, brush, x + 2, y + 2, w - 4, h - 4);
-			FillBox(pDC->m_hDC, brush, x + 3, y + 3, w - 6, 9);
-			if (h > 15 && w > 6) {
-				FillBox(pDC->m_hDC, ColorFlat, x + 3, y + 12, w - 6, h - 15);
+			// The original 2.1 header band is 12 px tall (room for the 11 px
+			// folder glyph); children begin at y+14.
+			FillBox(pDC->m_hDC, brush, x + 2, y + 2, w - 4, 12);
+			if (h > 17 && w > 6) {
+				FillBox(pDC->m_hDC, ColorFlat, x + 3, y + 14, w - 6, h - 17);
 			}
 		}
 		else FillBox(pDC->m_hDC, brush, x + 2, y + 2, w - 4, h - 4);
@@ -1418,41 +1444,99 @@ void CFolderView::MinimalDrawDisplayFolderText(CDC *pDC, const TreemapNode *cur,
 				pDC->SelectClipRgn(NULL);
 				return;
 			}
-			// The original 2.1 shows each block's used (allocated) size in its
-			// top-right corner, when the block is wide enough to fit it; a
-			// folder also carries the recursive number of entries beneath it
-			// ("10.9 GB / 114916").  Mid-scan the tree is still growing, so
-			// the count is left off until the scan finishes.
-			if (cur->source != NULL && cur->index != (ui32)-1
-				&& h >= 12 && w >= 16) {
-				CString sizestring;
-				PrintFileSize(sizestring, cur->source->sizes[cur->index]);
-				if ((cur->flags & 1) && !ScanInProgress()
-					&& cur->source->children != NULL
-					&& cur->source->children[cur->index] != NULL) {
-					CString countstring;
-					countstring.Format(L" / %llu",
-						(unsigned long long)CountEntries(cur->source->children[cur->index]));
-					sizestring += countstring;
+
+			if (cur->flags & 1) {
+				// Folder header: 11x11 folder glyph at the left, name beside
+				// it, recursive "size / entries" at the right.
+				const int headerIcon = 11;
+				HGDIOBJ oldFont = ::SelectObject(pDC->GetSafeHdc(), nameFont);
+				if (w > headerIcon + 8 && h > headerIcon) {
+					m_icons.Draw(pDC->m_hDC, 1, x + 3, y + 2, headerIcon);
+					tx = x + headerIcon + 4;
 				}
-				size = pDC->GetTextExtent(sizestring);
-				if (size.cx <= w - 4)
-					pDC->TextOut(x + w - size.cx - 2, y + 1, sizestring);
+				else {
+					tx = x + 2;
+				}
+				ty = y + 1;
+				if (cur->source != NULL && cur->index != (ui32)-1 && h >= 12 && w >= 16) {
+					CString sizestring;
+					PrintFileSize(sizestring, cur->source->sizes[cur->index]);
+					if (!ScanInProgress()
+						&& cur->source->children != NULL
+						&& cur->source->children[cur->index] != NULL) {
+						CString countstring;
+						countstring.Format(L" / %llu",
+							(unsigned long long)CountEntries(cur->source->children[cur->index]));
+						sizestring += countstring;
+					}
+					size = pDC->GetTextExtent(sizestring);
+					if (size.cx <= w - 4)
+						pDC->TextOut(x + w - size.cx - 2, y + 1, sizestring);
+				}
+				::TextOutW(pDC->GetSafeHdc(), tx, ty, cur->name, len);
+				::SelectObject(pDC->GetSafeHdc(), oldFont);
 			}
-			if (!(cur->flags & 1) && h >= 36 && w >= 48 && cur->source != NULL && cur->index != (ui32)-1) {
-				// Enough room (probably) for the date; the size sits in the corner
-				CString string;
-				string.Empty();
-				PrintDate(string, cur->source->times[cur->index]);
-				size = pDC->GetTextExtent(string);
-				if (size.cx > w-2)
-					pDC->TextOut(x+2, ty+1, string);
-				else pDC->TextOut(x+(w-size.cx)/2, ty+1, string);
-				ty -= 12;
+			else {
+				// File block, original 2.1 style: a 32x32 (2x-doubled) type
+				// icon centred above name / exact byte size / date, with the
+				// whole stack centred both ways.  Lines are dropped as the
+				// block shrinks: date first, then size, then the icon.
+				TEXTMETRICW tm;
+				::GetTextMetricsW(pDC->GetSafeHdc(), &tm);
+				int pitch = tm.tmHeight > 0 ? tm.tmHeight : 11;
+				const int iconH = 32;
+				const int iconGap = 2;
+
+				CString nameString(cur->name);
+				CString sizeString;
+				CString dateString;
+				if (cur->source != NULL && cur->index != (ui32)-1) {
+					PrintExactBytes(sizeString, cur->source->sizes[cur->index]);
+					PrintDate(dateString, cur->source->times[cur->index]);
+				}
+
+				int lines = 1;
+				BOOL useIcon = FALSE;
+				if (h >= iconH + iconGap + (lines + 1) * pitch) lines++;	// size
+				if (h >= iconH + iconGap + (lines + 1) * pitch) lines++;	// date
+				if (w - 2 >= iconH) useIcon = TRUE;
+				if (!useIcon) {
+					lines = h >= 2 * pitch ? 2 : 1;
+					if (lines > 2 && h >= 3 * pitch) lines = 3;
+				}
+				else if (h < iconH + iconGap + pitch) {
+					// Too short for an icon plus text.
+					useIcon = FALSE;
+					lines = h >= 2 * pitch ? 2 : 1;
+				}
+				if (lines > 3) lines = 3;
+
+				int totalH = (useIcon ? iconH + iconGap : 0) + lines * pitch;
+				int top = y + (h - totalH) / 2;
+				if (top < y + 1) top = y + 1;
+
+				if (useIcon) {
+					int iconIndex = m_icons.Classify(cur->name, FALSE);
+					m_icons.Draw(pDC->m_hDC, iconIndex, x + (w - iconH) / 2, top, iconH);
+					top += iconH + iconGap;
+				}
+
+				HGDIOBJ oldFont = ::SelectObject(pDC->GetSafeHdc(), nameFont);
+				for (int line = 0; line < lines; ++line) {
+					const CString *text;
+					if (line == 0) text = &nameString;
+					else if (line == 1) text = &sizeString;
+					else text = &dateString;
+					if (text->IsEmpty()) { top += pitch; continue; }
+
+					CSize textSize;
+					::GetTextExtentPoint32W(pDC->GetSafeHdc(), *text, text->GetLength(), &textSize);
+					int lx = textSize.cx > w - 2 ? x + 2 : x + (w - textSize.cx) / 2;
+					::TextOutW(pDC->GetSafeHdc(), lx, top, *text, text->GetLength());
+					top += pitch;
+				}
+				::SelectObject(pDC->GetSafeHdc(), oldFont);
 			}
-			oldNameFont = ::SelectObject(pDC->GetSafeHdc(), nameFont);
-			::TextOutW(pDC->GetSafeHdc(), tx, ty, cur->name, len);
-			::SelectObject(pDC->GetSafeHdc(), oldNameFont);
 			if (sel) pDC->SetTextColor(RGB(0,0,0));
 		}
 		pDC->SelectClipRgn(NULL);
@@ -1680,6 +1764,22 @@ void CFolderView::OnSize(UINT nType, int cx, int cy)
 
 	int barW = GetBarWidth();
 	TreemapEngine::ComputeLayout(0, 0, cx - 1 - barW, cy - 1, rootfolder, zoomlevel, config, m_layoutNodes);
+
+	if (const wchar_t *dumpPath = _wgetenv(L"SM_LAYOUT_DUMP")) {
+		FILE *df = _wfopen(dumpPath, L"w, ccs=UTF-8");
+		if (df != NULL) {
+			fwprintf(df, L"canvas %d %d\n", cx - 1 - barW, cy - 1);
+			for (size_t i = 0; i < m_layoutNodes.size(); i++) {
+				const TreemapNode &n = m_layoutNodes[i];
+				si64 wt = (n.source != nullptr && n.index != (ui32)-1)
+					? TreemapEngine::GetLayoutWeight(n.source, n.index, config) : 0;
+				fwprintf(df, L"%ls|%d|%d|%d|%d|%d|%u|%lld\n",
+					n.name != nullptr ? n.name : L"", (int)n.depth, (int)n.x, (int)n.y,
+					(int)n.w, (int)n.h, n.flags, (long long)wt);
+			}
+			fclose(df);
+		}
+	}
 }
 
 void CFolderView::ZoomIn(const TreemapNode *folder)

@@ -2,12 +2,12 @@
 #include <windows.h>
 #include <algorithm>
 #include <math.h>
+#include <unordered_map>
 
-// Per-entry size for the active map mode.  Layout only: title bars and
-// tooltips read the raw arrays themselves.  All modes keep entries visible
-// (sizes clamp to at least 1) except Logical, whose zero-size entries
-// already vanish in the split loop (matching the historical behavior).
-static si64 EntrySize(CFolder *folder, ui32 index, const TreemapConfig &config)
+// Per-mode weight of a file entry.  2.1 buckets Logical sizes to whole KiB
+// (rounding up), which is what produces its characteristic split positions
+// and tie grouping; Physical keeps raw allocated bytes.
+static si64 FileWeight(CFolder *folder, ui32 index, const TreemapConfig &config)
 {
 	si64 size;
 
@@ -23,11 +23,83 @@ static si64 EntrySize(CFolder *folder, ui32 index, const TreemapConfig &config)
 		if (size < 1) size = 1;
 		return (si64)(log((double)size) + 1.0);
 	case SIZEMODE_FOLDER:
-		if (folder->children[index] != nullptr) return (si64)folder->sizes[index];
 		return 1;
 	default:
-		return (si64)folder->sizes[index];
+		size = (si64)folder->sizes[index];
+		return size > 0 ? (size + 1023) / 1024 : 0;
 	}
+}
+
+// 2.1 weights a folder by the recursive sum of its children's weights (its
+// running totals at +56/+72 etc.); the folder's own byte size never enters
+// the map.  Per-mode folder constants add on top of that sum.
+static si64 FolderConstant(const TreemapConfig &config)
+{
+	switch (config.sizemode) {
+	case SIZEMODE_LOG:
+	case SIZEMODE_UNION:
+		return 1;
+	case SIZEMODE_FOLDER:
+		return 256;
+	default:
+		return 0;
+	}
+}
+
+// Memoizes per-folder child weights for one layout pass: the sort comparator
+// and split loop ask for the same folder sums repeatedly, and a folder's
+// weight is the sum over its whole subtree.
+struct WeightCache {
+	const TreemapConfig &config;
+	int canvasW, canvasH;
+	std::unordered_map<const CFolder *, std::vector<si64> > lists;
+
+	WeightCache(const TreemapConfig &cfg, int cw, int ch)
+		: config(cfg), canvasW(cw), canvasH(ch) {}
+
+	const std::vector<si64>& Children(CFolder *folder)
+	{
+		std::unordered_map<const CFolder *, std::vector<si64> >::iterator it = lists.find(folder);
+		if (it != lists.end()) return it->second;
+		std::vector<si64> &ws = lists[folder];
+		ws.resize(folder->cur);
+		for (unsigned int i = 0; i < folder->cur; i++)
+			ws[i] = Entry(folder, (ui32)i);
+		return ws;
+	}
+
+	si64 Folder(CFolder *folder)
+	{
+		const std::vector<si64> &ws = Children(folder);
+		si64 sum = 0;
+		for (size_t i = 0; i < ws.size(); i++)
+			sum += ws[i];
+		return sum + FolderConstant(config);
+	}
+
+	si64 Entry(CFolder *folder, ui32 index);
+};
+
+si64 WeightCache::Entry(CFolder *folder, ui32 index)
+{
+	if (folder == nullptr) return 0;
+	const wchar_t *name = folder->names[index];
+	if (name != nullptr && name[0] == L'<' && !config.showFreeSpace) return 0;
+	if (name != nullptr && name[0] == L'|' && !config.showUnscanned) return 0;
+	if (config.hiddenFilter != nullptr
+		&& config.hiddenFilter(config.hiddenContext, folder, index))
+		return 0;
+
+	CFolder *child = folder->children[index];
+	if (child != nullptr) return Folder(child);
+	return FileWeight(folder, index, config);
+}
+
+si64 TreemapEngine::GetLayoutWeight(CFolder *folder, ui32 index, const TreemapConfig &config)
+{
+	if (folder == nullptr) return 0;
+	WeightCache cache(config, 1, 1);
+	return cache.Entry(folder, index);
 }
 
 void TreemapEngine::GetMinDimensions(int density, int dpi, int &outHMin, int &outVMin)
@@ -92,66 +164,55 @@ static void ComputeLayoutInternal(
 	int depth,
 	const TreemapConfig &config,
 	int hmin, int vmin,
+	WeightCache &cache,
 	std::vector<TreemapNode> &outNodes);
 
 static void SizeFolders(
 	int x, int y, int w, int h,
 	CFolder *folder,
-	int *index, int *scratch, int numindices, int depth,
+	const int *index, const si64 *weights, int numindices, int depth,
 	const TreemapConfig &config,
 	int hmin, int vmin,
+	WeightCache &cache,
 	std::vector<TreemapNode> &outNodes)
 {
 	if (folder == nullptr || numindices <= 0) return;
 
-	int numlist1 = 0, numlist2 = 0, largest;
-	int list2_back = numindices;
-	si64 list1sum = 0, list2sum = 0, bignum;
-	int x1, y1, w1, h1;
-	int x2, y2, w2, h2;
-	int split;
-
-	// Split the lists evenly. We assume the sizes are sorted
-	// in descending order. Overall, this is a greedy algorithm,
-	// so it should produce fairly good results.
-	for (largest = 0; largest < numindices; largest++) {
-		bignum = EntrySize(folder, (ui32)index[largest], config);
-		if (folder->names[index[largest]] != nullptr
-			&& folder->names[index[largest]][0] == L'<'
-			&& !config.showFreeSpace) {
-			bignum = 0;
+	// A lone entry fills the region outright (2.1 lays out directly at a
+	// count of one); without this the split clamp below leaves a 1px sliver.
+	if (numindices == 1) {
+		AddNode(outNodes, folder, index[0],
+			depth, (si16)x, (si16)y, (si16)w, (si16)h,
+			(folder->children[index[0]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
+			config);
+		if (folder->children[index[0]] != nullptr && w > hmin && h > vmin) {
+			ComputeLayoutInternal(x + 3, y + 14, w - 6, h - 17,
+				folder->children[index[0]], depth + 1, config, hmin, vmin, cache, outNodes);
 		}
-		if (folder->names[index[largest]] != nullptr
-			&& folder->names[index[largest]][0] == L'|'
-			&& !config.showUnscanned) {
-			bignum = 0;
-		}
-		if (bignum != 0) {
-			if (list1sum <= list2sum) {
-				scratch[numlist1++] = index[largest];
-				list1sum += bignum;
-			} else {
-				scratch[--list2_back] = index[largest];
-				list2sum += bignum;
-				numlist2++;
-			}
-		}
-	}
-
-	// Don't bother if the files have no space
-	if (list1sum + list2sum <= 0) {
 		return;
 	}
 
-	// Copy lists back into the index array
-	for (int i = 0; i < numlist1; i++) {
-		index[i] = scratch[i];
-	}
-	for (int i = 0; i < numlist2; i++) {
-		index[numlist1 + i] = scratch[numindices - 1 - i];
-	}
+	si64 total = 0;
+	for (int i = 0; i < numindices; i++)
+		total += weights[i];
+	if (total <= 0) return;
 
-	// Calculate aspect ratio with bias to determine split axis
+	// 2.1 splits off the longest prefix whose weight stays strictly under
+	// half of the region, then recurses on both halves.  The list is sorted
+	// descending, so the prefix is always at least one item and never all.
+	si64 acc = 0;
+	int numlist1 = 0;
+	while (numlist1 < numindices) {
+		si64 wgt = weights[numlist1];
+		if (numlist1 > 0 && (acc + wgt) * 2 >= total) break;
+		acc += wgt;
+		numlist1++;
+	}
+	if (numlist1 >= numindices) numlist1 = numindices - 1;
+	int numlist2 = numindices - numlist1;
+
+	// Vertical cut iff the region's aspect reaches the canvas aspect (2.1's
+	// `w * canvasH >= h * canvasW`); bias shifts the ratio as in the original.
 	int wbias = 8, hbias = 8;
 	if (config.bias > 0) {
 		wbias = config.bias + 8;
@@ -159,12 +220,32 @@ static void SizeFolders(
 		hbias = -config.bias + 8;
 	}
 
-	if (((w * wbias) / 8) > ((h * hbias) / 8)) {
-		split = (int)(((si64)w * list1sum) / (list1sum + list2sum));
+	int x1, y1, w1, h1;
+	int x2, y2, w2, h2;
+	int split;
+
+	// At the top level 2.1 compares the canvas' own dimensions; every deeper
+	// region is compared against the canvas aspect.
+	bool vertical;
+	if (w == cache.canvasW && h == cache.canvasH)
+		vertical = (si64)cache.canvasW * wbias >= (si64)cache.canvasH * hbias;
+	else
+		vertical = (si64)w * cache.canvasH * wbias >= (si64)h * cache.canvasW * hbias;
+
+	if (vertical) {
+		split = (int)(((si64)w * acc + total / 2) / total);
+		if (w > 1) {
+			if (split < 1) split = 1;
+			if (split > w - 1) split = w - 1;
+		}
 		x1 = x; y1 = y; w1 = split; h1 = h;
 		x2 = x + split; y2 = y; w2 = w - split; h2 = h;
 	} else {
-		split = (int)(((si64)h * list1sum) / (list1sum + list2sum));
+		split = (int)(((si64)h * acc + total / 2) / total);
+		if (h > 1) {
+			if (split < 1) split = 1;
+			if (split > h - 1) split = h - 1;
+		}
 		x1 = x; y1 = y; w1 = w; h1 = split;
 		x2 = x; y2 = y + split; w2 = w; h2 = h - split;
 	}
@@ -180,15 +261,15 @@ static void SizeFolders(
 
 	// Subdivide list1
 	if (numlist1 > 1 && w1 > floorW && h1 > floorH) {
-		SizeFolders(x1, y1, w1, h1, folder, index, scratch, numlist1, depth, config, hmin, vmin, outNodes);
+		SizeFolders(x1, y1, w1, h1, folder, index, weights, numlist1, depth, config, hmin, vmin, cache, outNodes);
 	} else if (numlist1 == 1) {
 		AddNode(outNodes, folder, index[0],
 			depth, (si16)x1, (si16)y1, (si16)w1, (si16)h1,
 			(folder->children[index[0]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
 			config);
 		if (folder->children[index[0]] != nullptr && w1 > hmin && h1 > vmin) {
-			ComputeLayoutInternal(x1 + 3, y1 + 12, w1 - 6, h1 - 15,
-				folder->children[index[0]], depth + 1, config, hmin, vmin, outNodes);
+			ComputeLayoutInternal(x1 + 3, y1 + 14, w1 - 6, h1 - 17,
+				folder->children[index[0]], depth + 1, config, hmin, vmin, cache, outNodes);
 		}
 	} else if (numlist1 > 0) {
 		// More items than remaining pixels: one depth-colored slab.
@@ -197,15 +278,15 @@ static void SizeFolders(
 
 	// Subdivide list2
 	if (numlist2 > 1 && w2 > floorW && h2 > floorH) {
-		SizeFolders(x2, y2, w2, h2, folder, index + numlist1, scratch, numlist2, depth, config, hmin, vmin, outNodes);
+		SizeFolders(x2, y2, w2, h2, folder, index + numlist1, weights + numlist1, numlist2, depth, config, hmin, vmin, cache, outNodes);
 	} else if (numlist2 == 1) {
 		AddNode(outNodes, folder, index[numlist1],
 			depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2,
 			(folder->children[index[numlist1]] != nullptr ? TREEMAP_FLAG_FOLDER : TREEMAP_FLAG_NONE),
 			config);
 		if (folder->children[index[numlist1]] != nullptr && w2 > hmin && h2 > vmin) {
-			ComputeLayoutInternal(x2 + 3, y2 + 12, w2 - 6, h2 - 15,
-				folder->children[index[numlist1]], depth + 1, config, hmin, vmin, outNodes);
+			ComputeLayoutInternal(x2 + 3, y2 + 14, w2 - 6, h2 - 17,
+				folder->children[index[numlist1]], depth + 1, config, hmin, vmin, cache, outNodes);
 		}
 	} else if (numlist2 > 0) {
 		AddNode(outNodes, folder, (ui32)-1, depth, (si16)x2, (si16)y2, (si16)w2, (si16)h2, TREEMAP_FLAG_NONE, config);
@@ -218,32 +299,49 @@ static void ComputeLayoutInternal(
 	int depth,
 	const TreemapConfig &config,
 	int hmin, int vmin,
+	WeightCache &cache,
 	std::vector<TreemapNode> &outNodes)
 {
 	if (folder == nullptr || folder->cur == 0 || w <= 0 || h <= 0) return;
 
 	// Hidden entries (the original's Hide command) are excluded up front, so
 	// the remaining entries rescale to fill the space.
+	const std::vector<si64> &allWeights = cache.Children(folder);
 	std::vector<int> indices;
+	std::vector<si64> weights;
 	indices.reserve(folder->cur);
+	weights.reserve(folder->cur);
 	for (unsigned int i = 0; i < folder->cur; i++) {
-		if (config.hiddenFilter != nullptr
-			&& config.hiddenFilter(config.hiddenContext, folder, (ui32)i))
+		if (allWeights[i] <= 0)
 			continue;
 		indices.push_back((int)i);
+		weights.push_back(allWeights[i]);
 	}
 	if (indices.empty()) return;
 
-	// The greedy split in SizeFolders assumes sizes in descending order.
-	// Finalized trees are already sorted, but live scan trees are in
-	// insertion order; stable_sort keeps finalized layouts unchanged.
-	std::stable_sort(indices.begin(), indices.end(),
-		[folder, &config](int a, int b) {
-		return EntrySize(folder, (ui32)a, config) > EntrySize(folder, (ui32)b, config);
+	// 2.1 orders each folder's entries by KiB weight descending; ties keep
+	// the scan (alphabetical) order, which is why equally-sized files lay
+	// out in name order.
+	std::vector<size_t> order(indices.size());
+	for (size_t i = 0; i < order.size(); i++) order[i] = i;
+	std::stable_sort(order.begin(), order.end(),
+		[folder, &weights, &order](size_t a, size_t b) {
+		if (weights[a] != weights[b]) return weights[a] > weights[b];
+		const wchar_t *na = folder->names[order[a]];
+		const wchar_t *nb = folder->names[order[b]];
+		if (na == nullptr || nb == nullptr) return na != nullptr;
+		return _wcsicmp(na, nb) < 0;
 	});
 
-	std::vector<int> scratch(folder->cur);
-	SizeFolders(x, y, w, h, folder, indices.data(), scratch.data(), (int)indices.size(), depth, config, hmin, vmin, outNodes);
+	std::vector<int> sortedIndices(indices.size());
+	std::vector<si64> sortedWeights(indices.size());
+	for (size_t i = 0; i < order.size(); i++) {
+		sortedIndices[i] = indices[order[i]];
+		sortedWeights[i] = weights[order[i]];
+	}
+
+	SizeFolders(x, y, w, h, folder, sortedIndices.data(), sortedWeights.data(),
+		(int)sortedIndices.size(), depth, config, hmin, vmin, cache, outNodes);
 }
 
 void TreemapEngine::ComputeLayout(
@@ -259,7 +357,8 @@ void TreemapEngine::ComputeLayout(
 	int hmin = 0, vmin = 0;
 	GetMinDimensions(config.density, config.dpi, hmin, vmin);
 
-	ComputeLayoutInternal(x, y, w, h, root, startDepth, config, hmin, vmin, outNodes);
+	WeightCache cache(config, w, h);
+	ComputeLayoutInternal(x, y, w, h, root, startDepth, config, hmin, vmin, cache, outNodes);
 }
 
 const TreemapNode* TreemapEngine::HitTestItem(
@@ -271,7 +370,7 @@ const TreemapNode* TreemapEngine::HitTestItem(
 	for (const auto &cur : nodes) {
 		if (px > cur.x && py > cur.y && px < cur.x + cur.w && py < cur.y + cur.h) {
 			if (cur.IsFolder()) {
-				if (px < cur.x + 3 || py < cur.y + 12 || px > cur.x + cur.w - 3 || py > cur.y + cur.h - 3) {
+				if (px < cur.x + 3 || py < cur.y + 14 || px > cur.x + cur.w - 3 || py > cur.y + cur.h - 3) {
 					best = &cur;
 					break;
 				}

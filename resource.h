@@ -13,6 +13,8 @@
 #define IDB_BITMAP1                     123
 #define IDR_TOOLBAR_EN                  200
 #define IDR_TOOLBAR_FR                  201
+#define IDR_ICON_ATLAS                  202
+#define IDR_ICON_CLASSIFY               203
 #define IDC_DRIVE_LIST                  1000
 #define IDC_TOTAL                       1005
 #define IDC_FREE                        1006

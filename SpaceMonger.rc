@@ -297,6 +297,14 @@ END
 IDR_TOOLBAR_EN          BITMAP  DISCARDABLE     "res\\toolbar_en.bmp"
 IDR_TOOLBAR_FR          BITMAP  DISCARDABLE     "res\\toolbar_fr.bmp"
 
+/////////////////////////////////////////////////////////////////////////////
+//
+// RCDATA (Wink Common Icon library, embedded for single-file distribution)
+//
+
+IDR_ICON_ATLAS          RCDATA  "res\\common_icons.png"
+IDR_ICON_CLASSIFY       RCDATA  "res\\classify.txt"
+
 #ifndef _MAC
 /////////////////////////////////////////////////////////////////////////////
 //

@@ -4,6 +4,7 @@
 #include "FolderTree.h"
 #include "TipWnd.h"
 #include "TreemapLayout.h"
+#include "IconAtlas.h"
 
 #ifdef bool
 #pragma push_macro("bool")
@@ -119,6 +120,7 @@ protected:
 	CPalette m_palette;
 	CBrush black, white;
 	CFont minifont;
+	IconAtlas m_icons;
 	std::vector<HFONT> m_unicodeFonts;
 	HFONT m_nameTipFontChoice;
 	CFolder *rootfolder;

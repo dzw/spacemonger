@@ -76,6 +76,9 @@ public:
 	// Calculates DPI-scaled minimum box dimensions based on density setting [-3..3]
 	static void GetMinDimensions(int density, int dpi, int &outHMin, int &outVMin);
 
+	// Layout weight of one entry (exposed for diagnostics).
+	static si64 GetLayoutWeight(CFolder *folder, ui32 index, const TreemapConfig &config);
+
 	// Finds the innermost item (file or folder header) at point (px, py)
 	static const TreemapNode* HitTestItem(
 		const std::vector<TreemapNode> &nodes,
