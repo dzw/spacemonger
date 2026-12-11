@@ -111,4 +111,9 @@ Lang LangFr = {
 	L"Emplacement",
 	L"Ouvrir dans SpaceMongerAI",
 	L"Ajouter «Ouvrir dans SpaceMongerAI» aux menus de l'Explorateur",
+	L"Enregistrer les résultats de l'analyse...", L"Ouvrir les résultats de l'analyse...",
+	L"Résultats d'analyse SpaceMonger (*.smsnap)|*.smsnap|Tous les fichiers (*.*)|*.*||",
+	L"SpaceMonger n'a pas pu enregistrer les résultats de l'analyse dans :\n%s\n\n(erreur %d)",
+	L"SpaceMonger n'a pas pu ouvrir le fichier de résultats d'analyse :\n%s\n\n"
+		L"Le fichier est peut-être endommagé ou d'une version incompatible. (erreur %d)",
 };

@@ -731,6 +731,11 @@ void CFolderView::OnRButtonUp(UINT flags, CPoint point)
 	::AddMenuEntry(menu, ID_FILE_MAPDRIVE, CurLang->mapdrive, 0, 0, 0);
 	::AddMenuEntry(menu, ID_FILE_DISCONNECTDRIVE, CurLang->disconnectdrive, 0, 0, 0);
 	::AddMenuEntry(menu, ID_VIEW_FREE, CurLang->showfreespace, showfreespace, 0, 0);
+	::AddMenuEntry(menu);
+	::AddMenuEntry(menu, ID_FILE_SAVESNAPSHOT, CurLang->savesnapshot, 0,
+		scanActive || (ft != NULL && ft->m_scanning), 0);
+	::AddMenuEntry(menu, ID_FILE_OPENSNAPSHOT, CurLang->opensnapshot, 0,
+		ft != NULL && ft->m_scanning, 0);
 	::TrackPopupMenuEx(menu, TPM_LEFTALIGN|TPM_LEFTBUTTON|TPM_RIGHTBUTTON,
 		point.x, point.y, theApp.m_mainframe->m_hWnd, NULL);
 	::DestroyMenu(menu);

@@ -59,6 +59,8 @@ struct Lang {
 	const wchar_t *location;
 	const wchar_t *open_in_spacemonger_ai;
 	const wchar_t *explorer_menu_option;
+	const wchar_t *savesnapshot, *opensnapshot, *snapshot_filter;
+	const wchar_t *snapshot_save_error_format, *snapshot_open_error_format;
 };
 
 struct LangEntry {

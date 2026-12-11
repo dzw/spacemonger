@@ -122,6 +122,11 @@ Lang LangUs = {
 	L"Location",
 	L"Open in SpaceMongerAI",
 	L"Add \"Open in SpaceMongerAI\" to Explorer menus",
+	L"Save Scan Results...", L"Open Scan Results...",
+	L"SpaceMonger Scan Results (*.smsnap)|*.smsnap|All Files (*.*)|*.*||",
+	L"SpaceMonger could not save the scan results to:\n%s\n\n(error %d)",
+	L"SpaceMonger could not open the scan results file:\n%s\n\n"
+		L"The file may be damaged or from an incompatible version. (error %d)",
 };
 
 static const wchar_t *ukcolornames[] = {
@@ -217,5 +222,10 @@ Lang LangUk = {
 	L"Location",
 	L"Open in SpaceMongerAI",
 	L"Add \"Open in SpaceMongerAI\" to Explorer menus",
+	L"Save Scan Results...", L"Open Scan Results...",
+	L"SpaceMonger Scan Results (*.smsnap)|*.smsnap|All Files (*.*)|*.*||",
+	L"SpaceMonger could not save the scan results to:\n%s\n\n(error %d)",
+	L"SpaceMonger could not open the scan results file:\n%s\n\n"
+		L"The file may be damaged or from an incompatible version. (error %d)",
 };
 

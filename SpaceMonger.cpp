@@ -5,6 +5,7 @@
 #include "MainFrm.h"
 #include "FolderTree.h"
 #include "FolderView.h"
+#include "FolderSnapshot.h"
 #include "DriveDialog.h"
 #include "SetupDlg.h"
 #include "TipWnd.h"
@@ -13,6 +14,7 @@
 #include "PathUtil.h"
 #include "CmdLine.h"
 #include "CrashLog.h"
+#include <afxdlgs.h>
 #include <shobjidl.h>
 
 /////////////////////////////////////////////////////////////////////////////
@@ -117,6 +119,8 @@ BEGIN_MESSAGE_MAP(CSpaceMonger, CWinApp)
 	ON_COMMAND(ID_FILE_SCANFOLDER, OnFileScanFolder)
 	ON_COMMAND(ID_FILE_COPYNAMES, OnFileCopyNames)
 	ON_COMMAND(ID_VIEW_UNSCANNED, OnViewUnscanned)
+	ON_COMMAND(ID_FILE_SAVESNAPSHOT, OnFileSaveSnapshot)
+	ON_COMMAND(ID_FILE_OPENSNAPSHOT, OnFileOpenSnapshot)
 	ON_COMMAND(ID_SIDEBAR_FAV_ADD, OnSidebarFavAdd)
 	ON_COMMAND(ID_SIDEBAR_FAV_REMOVE, OnSidebarFavRemove)
 	ON_COMMAND(ID_SIDEBAR_RECENT_REMOVE, OnSidebarRecentRemove)
@@ -940,6 +944,101 @@ void CSpaceMonger::OnFileRefresh(void)
 			ft->m_path, SIDEBAR_RECENT_MAX);
 	((CMainFrame *)m_mainframe)->m_sidebar.RefreshTree();
 	((CMainFrame *)m_mainframe)->m_sidebar.RefreshRecent();
+}
+
+// Suggests a file name for the snapshot: the scanned folder's leaf name (a
+// drive root becomes "C.smsnap"), with characters that file names reject
+// replaced.  The dialog still lets the user pick any name and location.
+static CString SM_DefaultSnapshotName(const CString &scanPath)
+{
+	CString name = scanPath;
+	while (!name.IsEmpty()
+		&& (name[name.GetLength() - 1] == L'\\' || name[name.GetLength() - 1] == L'/'))
+		name.Delete(name.GetLength() - 1);
+
+	int slash = name.ReverseFind(L'\\');
+	int altslash = name.ReverseFind(L'/');
+	if (altslash > slash) slash = altslash;
+	if (slash >= 0) name = name.Mid(slash + 1);
+	if (name.GetLength() == 2 && name[1] == L':') name = name.Left(1);
+
+	for (int i = 0; i < name.GetLength(); i++) {
+		wchar_t ch = name[i];
+		if (ch == L':' || ch == L'*' || ch == L'?' || ch == L'"'
+			|| ch == L'<' || ch == L'>' || ch == L'|')
+			name.SetAt(i, L'_');
+	}
+	if (name.IsEmpty()) name = L"scan";
+	name += L".smsnap";
+	return name;
+}
+
+void CSpaceMonger::OnFileSaveSnapshot(void)
+{
+	CFolderTree *ft = (CFolderTree *)m_document;
+	if (ft == NULL || ft->m_scanning || ft->GetRoot() == NULL) return;
+
+	CFileDialog dialog(FALSE, L"smsnap", SM_DefaultSnapshotName(ft->m_path),
+		OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+		CurLang->snapshot_filter, AfxGetMainWnd());
+	dialog.m_ofn.lpstrTitle = CurLang->savesnapshot;
+	if (dialog.DoModal() != IDOK) return;
+
+	FolderSnapshotMeta meta;
+	meta.rootPath = (const wchar_t *)ft->m_path;
+	meta.clusterSize = ft->clustersize;
+	meta.freeSpace = ft->freespace;
+	meta.usedSpace = ft->usedspace;
+	meta.totalSpace = ft->totalspace;
+	meta.numFiles = ft->numfiles;
+	meta.numFolders = ft->numfolders;
+	meta.fileSpace = ft->filespace;
+
+	CString path = dialog.GetPathName();
+	int result = SM_SaveFolderSnapshot((const wchar_t *)path, ft->GetRoot(), meta);
+	if (result != FOLDER_SNAPSHOT_OK) {
+		CString message;
+		message.Format(CurLang->snapshot_save_error_format, (const wchar_t *)path, result);
+		AfxMessageBox(message, MB_OK | MB_ICONEXCLAMATION);
+	}
+}
+
+void CSpaceMonger::OnFileOpenSnapshot(void)
+{
+	CFolderTree *ft = (CFolderTree *)m_document;
+	if (ft == NULL || ft->m_scanning) return;
+
+	CFileDialog dialog(TRUE, L"smsnap", NULL,
+		OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+		CurLang->snapshot_filter, AfxGetMainWnd());
+	dialog.m_ofn.lpstrTitle = CurLang->opensnapshot;
+	if (dialog.DoModal() != IDOK) return;
+
+	CString path = dialog.GetPathName();
+
+	// Detach the view before the tree object replaces (and frees) its root;
+	// the same bracket OnFileRefresh uses around LoadTree.
+	m_view->SetDocument(NULL);
+	int result = ft->LoadSnapshot((const wchar_t *)path);
+	if (result != FOLDER_SNAPSHOT_OK) {
+		m_view->SetDocument(m_document);
+		ft->UpdateAllViews();
+		CString message;
+		message.Format(CurLang->snapshot_open_error_format, (const wchar_t *)path, result);
+		AfxMessageBox(message, MB_OK | MB_ICONEXCLAMATION);
+		return;
+	}
+
+	CMainFrame *frame = (CMainFrame *)m_mainframe;
+	if (frame != NULL && ::IsWindow(frame->m_hWnd)) frame->ClearScanNotice();
+
+	if (frame != NULL && ::IsWindow(frame->m_locationBar.m_hWnd))
+		frame->m_locationBar.SetPath(ft->m_path);
+
+	m_view->SetDocument(m_document);
+	ft->UpdateAllViews();
+	if (frame != NULL && ::IsWindow(frame->m_hWnd))
+		frame->m_sidebar.RefreshTree();
 }
 
 void CSpaceMonger::OnFileRun(void)

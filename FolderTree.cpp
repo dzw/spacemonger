@@ -4,6 +4,7 @@
 #include "FolderView.h"
 #include "MainFrm.h"
 #include "AsyncScanEngine.h"
+#include "FolderSnapshot.h"
 #include "PathUtil.h"
 #include "ScanAccounting.h"
 #include "Lang.h"
@@ -222,6 +223,35 @@ BOOL CFolderTree::LoadTree(const CString &path, BOOL includespace)
 	}
 
 	return 1;
+}
+
+int CFolderTree::LoadSnapshot(const wchar_t *file)
+{
+	if (file == NULL || file[0] == 0 || m_scanning)
+		return FOLDER_SNAPSHOT_ERR_OPEN;
+
+	// Load into a fresh arena first so a damaged file leaves the current tree
+	// untouched.
+	CStringArena newArena;
+	CFolder *newRoot = NULL;
+	FolderSnapshotMeta meta;
+	int result = SM_LoadFolderSnapshot(file, newArena, &newRoot, &meta);
+	if (result != FOLDER_SNAPSHOT_OK || newRoot == NULL)
+		return result != FOLDER_SNAPSHOT_OK ? result : FOLDER_SNAPSHOT_ERR_FORMAT;
+
+	if (root != NULL) delete root;
+	root = cur = newRoot;
+	nameArena.Reset();
+	nameArena.Merge(newArena);
+	m_path = meta.rootPath.c_str();
+	clustersize = meta.clusterSize;
+	freespace = meta.freeSpace;
+	usedspace = meta.usedSpace;
+	totalspace = meta.totalSpace;
+	numfiles = meta.numFiles;
+	numfolders = meta.numFolders;
+	filespace = meta.fileSpace;
+	return FOLDER_SNAPSHOT_OK;
 }
 
 void CFolderTree::GetSpace(const CString &path)

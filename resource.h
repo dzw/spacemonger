@@ -105,13 +105,15 @@
 #define ID_VIEW_UNSCANNED               40033
 #define ID_FILE_HARDDELETE              40034
 #define ID_EDIT_DESELECT                40035
+#define ID_FILE_SAVESNAPSHOT            40036
+#define ID_FILE_OPENSNAPSHOT            40037
 
 // Next default values for new objects
 //
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        125
-#define _APS_NEXT_COMMAND_VALUE         40036
+#define _APS_NEXT_COMMAND_VALUE         40038
 #define _APS_NEXT_CONTROL_VALUE         1053
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

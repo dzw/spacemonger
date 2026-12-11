@@ -16,6 +16,10 @@ public:
 	void GetSpace(const CString &path);
 	CFolder *GetRoot(void);
 
+	// Replaces the in-memory tree with one loaded from a scan snapshot file.
+	// Returns a FolderSnapshotResult; on failure the current tree is kept.
+	int LoadSnapshot(const wchar_t *file);
+
 	CFolder *SetCur(const CString &path);
 	CFolder *GetCur(void);
 	CFolder *Down(unsigned int index);

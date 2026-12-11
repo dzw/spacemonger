@@ -79,6 +79,20 @@ the shipped binary:
 
 ## Recently Completed
 
+- [x] **Save/Load Scan Results (snapshots)** (2026-12-11)
+      The scanned tree can now be written to a self-contained `.smsnap` file
+      and reopened without rescanning: `FolderSnapshot.{h,cpp}` serialize the
+      `CFolder` tree (names, logical and allocated sizes, timestamps, already in
+      display order) plus the scanned root path, cluster size, volume
+      free/used/total space, and file/folder/byte counters.  The right-click
+      menu gains "Save Scan Results..." and "Open Scan Results...";
+      `CFolderTree::LoadSnapshot` swaps the loaded tree into the document and
+      the normal view/sidebar/location-bar refresh path takes over, so zoom,
+      tooltips, hit-testing and every other view feature work unchanged.  The
+      store is versioned and validates magic, version, entry counts, name
+      lengths and depth before rebuilding; damaged or newer files are rejected
+      without disturbing the current tree.  Covered by `FolderSnapshot_test`
+      (round trip, truncated file, future version).
 - [x] Fix live snapshot ownership on allocation failure and exception paths; add allocation-failure regression coverage.
 - [x] Make allocated-size API initialization safe for concurrent scan workers.
 - [x] Report failed roots and partial scans, including access-denied directories and depth-limit truncation.

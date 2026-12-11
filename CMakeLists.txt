@@ -38,6 +38,7 @@ set(SPACEMONGER_SOURCES
   DiskUsage.cpp
   Folder.cpp
   FolderEntryArrays.cpp
+  FolderSnapshot.cpp
   FolderTree.cpp
   FolderView.cpp
   IconAtlas.cpp
@@ -81,6 +82,7 @@ target_link_libraries(SpaceMonger PRIVATE mpr windowscodecs msimg32)
 set_source_files_properties(PathUtil.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(AsyncScanEngine.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(Folder.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(FolderSnapshot.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(IconAtlas.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_source_files_properties(TreemapLayout.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 set_target_properties(SpaceMonger PROPERTIES
@@ -138,6 +140,26 @@ set_target_properties(FolderEntryArrays_test PROPERTIES
   MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
 add_test(NAME FolderEntryArrays_test COMMAND FolderEntryArrays_test)
+
+add_executable(FolderSnapshot_test
+  tests/FolderSnapshot_test.cpp
+  FolderSnapshot.cpp
+  FolderSnapshot.h
+  Folder.cpp
+  Folder.h
+  FolderEntryArrays.cpp
+  FolderEntryArrays.h
+  TreemapLayout.cpp
+  TreemapLayout.h
+  StringArena.h
+)
+target_include_directories(FolderSnapshot_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(FolderSnapshot_test PRIVATE WIN32 _WINDOWS UNICODE _UNICODE)
+target_compile_options(FolderSnapshot_test PRIVATE /W3 /EHsc)
+set_target_properties(FolderSnapshot_test PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+)
+add_test(NAME FolderSnapshot_test COMMAND FolderSnapshot_test)
 
 add_executable(CommandPolicy_test
   tests/CommandPolicy_test.cpp

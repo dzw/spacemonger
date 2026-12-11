@@ -48,6 +48,8 @@ public:
 	afx_msg void OnFileScanFolder(void);
 	afx_msg void OnFileCopyNames(void);
 	afx_msg void OnViewUnscanned(void);
+	afx_msg void OnFileSaveSnapshot(void);
+	afx_msg void OnFileOpenSnapshot(void);
 	afx_msg void OnSidebarFavAdd(void);
 	afx_msg void OnSidebarFavRemove(void);
 	afx_msg void OnSidebarRecentRemove(void);
