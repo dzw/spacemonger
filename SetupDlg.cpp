@@ -60,6 +60,9 @@ void CSettingsDialog::OnOK(void)
 	CButton *save_pos = (CButton *)GetDlgItem(IDC_SAVE_POS);
 	if (save_pos != NULL)
 		theApp.m_settings.save_pos = save_pos->GetCheck();
+	CButton *shell_menu = (CButton *)GetDlgItem(IDC_SHELL_MENU);
+	if (shell_menu != NULL)
+		theApp.m_settings.shell_menu = shell_menu->GetCheck();
 
 	CButton *show_tips = (CButton *)GetDlgItem(IDC_SHOW_NAME_TIPS);
 	if (show_tips != NULL)
@@ -208,6 +211,7 @@ void CSettingsDialog::UpdateDialogForNewLanguage(void)
 	SetDlgItemText(IDC_DISABLE_DELETE, CurLang->disabledelete);
 	SetDlgItemText(IDC_ANIMATED, CurLang->animatedzoom);
 	SetDlgItemText(IDC_SAVE_POS, CurLang->savepos);
+	SetDlgItemText(IDC_SHELL_MENU, CurLang->explorer_menu_option);
 
 	if (lang != NULL) {
 		for (i = 0; Langs[i].name != NULL; i++) {
@@ -245,6 +249,9 @@ void CSettingsDialog::UpdateDialogForNewLanguage(void)
 	CButton *save_pos = (CButton *)GetDlgItem(IDC_SAVE_POS);
 	if (save_pos != NULL)
 		save_pos->SetCheck(theApp.m_settings.save_pos);
+	CButton *shell_menu = (CButton *)GetDlgItem(IDC_SHELL_MENU);
+	if (shell_menu != NULL)
+		shell_menu->SetCheck(theApp.m_settings.shell_menu);
 
 	CButton *show_name_tips = (CButton *)GetDlgItem(IDC_SHOW_NAME_TIPS);
 	if (show_name_tips != NULL)

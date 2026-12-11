@@ -24,6 +24,74 @@ void SM_ResolveConfigPath(const wchar_t *cmdlineConfig, CString *outPath, int *o
 void SM_ApplyLanguage(CCurrentSettings *s);
 
 /////////////////////////////////////////////////////////////////////////////
+// Explorer context menu ("Open in SpaceMongerAI")
+//
+// The entry is registered per-user (HKCU\Software\Classes), so no elevation
+// is needed; the settings dialog decides whether it exists.
+
+#define SM_SHELL_VERB	L"SpaceMongerAI"
+
+static void SM_ShellVerbKeyPath(const wchar_t *classKey, wchar_t *out, int cap)
+{
+	swprintf(out, cap, L"Software\\Classes\\%s\\shell\\%s", classKey, SM_SHELL_VERB);
+}
+
+static void SM_CreateShellVerb(const wchar_t *classKey, const wchar_t *label,
+	const wchar_t *exePath)
+{
+	wchar_t keyPath[128];
+	SM_ShellVerbKeyPath(classKey, keyPath, 128);
+
+	HKEY key;
+	if (RegCreateKeyExW(HKEY_CURRENT_USER, keyPath, 0, NULL, 0, KEY_WRITE, NULL,
+		&key, NULL) != ERROR_SUCCESS)
+		return;
+
+	RegSetValueExW(key, NULL, 0, REG_SZ, (const BYTE *)label,
+		(DWORD)((wcslen(label) + 1) * sizeof(wchar_t)));
+
+	wchar_t icon[MAX_PATH + 8];
+	swprintf(icon, MAX_PATH + 8, L"\"%s\",0", exePath);
+	RegSetValueExW(key, L"Icon", 0, REG_SZ, (const BYTE *)icon,
+		(DWORD)((wcslen(icon) + 1) * sizeof(wchar_t)));
+
+	HKEY command;
+	if (RegCreateKeyExW(key, L"command", 0, NULL, 0, KEY_WRITE, NULL,
+		&command, NULL) == ERROR_SUCCESS) {
+		wchar_t cmdline[2 * MAX_PATH + 16];
+		swprintf(cmdline, 2 * MAX_PATH + 16, L"\"%s\" \"%%1\"", exePath);
+		RegSetValueExW(command, NULL, 0, REG_SZ, (const BYTE *)cmdline,
+			(DWORD)((wcslen(cmdline) + 1) * sizeof(wchar_t)));
+		RegCloseKey(command);
+	}
+
+	RegCloseKey(key);
+}
+
+static void SM_DeleteShellVerb(const wchar_t *classKey)
+{
+	wchar_t keyPath[128];
+	SM_ShellVerbKeyPath(classKey, keyPath, 128);
+	RegDeleteTreeW(HKEY_CURRENT_USER, keyPath);
+}
+
+void SM_ApplyShellMenu(int enabled, const wchar_t *label)
+{
+	wchar_t exePath[MAX_PATH + 2];
+	exePath[0] = 0;
+	GetModuleFileNameW(NULL, exePath, MAX_PATH + 1);
+
+	if (enabled && exePath[0] != 0) {
+		SM_CreateShellVerb(L"Directory", label, exePath);
+		SM_CreateShellVerb(L"Drive", label, exePath);
+	}
+	else {
+		SM_DeleteShellVerb(L"Directory");
+		SM_DeleteShellVerb(L"Drive");
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // CApp
 
 BEGIN_MESSAGE_MAP(CSpaceMonger, CWinApp)
@@ -108,8 +176,10 @@ BOOL CSpaceMonger::InitInstance()
 			SM_ParseCommandLine(argc, (const wchar_t **)argv, &cmdline);
 			// The parser stored pointers into argv; copy the strings out
 			// before freeing the array, or they dangle.
-			if (cmdline.scan_path != NULL)
+			if (cmdline.scan_path != NULL) {
 				lstrcpynW(cmdlineScanPath, cmdline.scan_path, MAX_PATH + 1);
+				SM_NormalizeScanPath(cmdlineScanPath);
+			}
 			if (cmdline.config_path != NULL)
 				lstrcpynW(cmdlineConfigPath, cmdline.config_path, MAX_PATH + 1);
 			if (cmdline.bad_option != NULL)
@@ -159,6 +229,11 @@ BOOL CSpaceMonger::InitInstance()
 	// the necessary entries if they don't exist.  Emergency Mode never
 	// writes configuration.
 	SaveSettings();
+
+	// Keep the Explorer integration in sync with the stored preference (this
+	// also refreshes the command path when the executable has moved).
+	if (!m_emergency)
+		SM_ApplyShellMenu(m_settings.shell_menu, CurLang->open_in_spacemonger_ai);
 
 	int showcmd = m_settings.showcmd;
 	RECT rect = m_settings.rect;
@@ -405,6 +480,7 @@ static int SM_LoadSettingsRegistry(CCurrentSettings *s)
 	valuesRead += SM_RegReadInt(key, L"infotip_delay",			&s->infotip_delay);
 	valuesRead += SM_RegReadInt(key, L"mapmode",				&s->mapmode);
 	valuesRead += SM_RegReadInt(key, L"showunscanned",			&s->showunscanned);
+	valuesRead += SM_RegReadInt(key, L"shell_menu",			&s->shell_menu);
 	valuesRead += SM_RegReadInt(key, L"window_rect.left",		&s->rect.left);
 	valuesRead += SM_RegReadInt(key, L"window_rect.top",		&s->rect.top);
 	valuesRead += SM_RegReadInt(key, L"window_rect.right",		&s->rect.right);
@@ -471,6 +547,8 @@ static void SM_SaveSettingsRegistry(const CCurrentSettings *s)
 	RegSetValueEx(key, L"mapmode",			NULL, REG_DWORD, (unsigned char *)&value, size);
 	value = s->showunscanned;
 	RegSetValueEx(key, L"showunscanned",	NULL, REG_DWORD, (unsigned char *)&value, size);
+	value = s->shell_menu;
+	RegSetValueEx(key, L"shell_menu",		NULL, REG_DWORD, (unsigned char *)&value, size);
 	value = s->rect.left;
 	RegSetValueEx(key, L"window_rect.left",	NULL, REG_DWORD, (unsigned char *)&value, size);
 	value = s->rect.top;
@@ -1023,6 +1101,7 @@ void CSpaceMonger::OnSettings(void)
 	CSettingsDialog settingsdialog;
 	if (settingsdialog.DoModal() == IDOK) {
 		SaveSettings();
+		SM_ApplyShellMenu(m_settings.shell_menu, CurLang->open_in_spacemonger_ai);
 		if (m_view != NULL && m_document != NULL) {
 			m_view->OnUpdate(m_document);
 			((CFolderView *)m_view)->UpdateTitleBar();

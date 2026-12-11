@@ -109,6 +109,40 @@ static int errors()
 	return 1;
 }
 
+static int normalize_scan_path()
+{
+	wchar_t driveQuote[] = L"C:\"";
+	SM_NormalizeScanPath(driveQuote);
+	CHECK(wcscmp(driveQuote, L"C:\\") == 0);
+
+	wchar_t drive[] = L"D:";
+	SM_NormalizeScanPath(drive);
+	CHECK(wcscmp(drive, L"D:\\") == 0);
+
+	wchar_t folder[] = L"F:\\data\\";
+	SM_NormalizeScanPath(folder);
+	CHECK(wcscmp(folder, L"F:\\data\\") == 0);
+
+	wchar_t folderQuote[] = L"F:\\data\\\"";
+	SM_NormalizeScanPath(folderQuote);
+	CHECK(wcscmp(folderQuote, L"F:\\data\\") == 0);
+
+	// End to end: the command line Explorer builds from the shell verb.
+	wchar_t cmd[] = L"\"sm.exe\" \"C:\\\"";
+	int argc = 0;
+	wchar_t **argv = CommandLineToArgvW(cmd, &argc);
+	CHECK(argv != NULL && argc == 2);
+	SM_CommandLine cl;
+	SM_ParseCommandLine(argc, (const wchar_t **)argv, &cl);
+	CHECK(cl.scan_path != NULL && wcscmp(cl.scan_path, L"C:\"") == 0);
+	wchar_t path[16];
+	lstrcpynW(path, cl.scan_path, 16);
+	SM_NormalizeScanPath(path);
+	CHECK(wcscmp(path, L"C:\\") == 0);
+	LocalFree((HLOCAL)argv);
+	return 1;
+}
+
 int main()
 {
 	if (!defaults_with_no_arguments()) return 1;
@@ -117,5 +151,6 @@ int main()
 	if (!config_option()) return 1;
 	if (!positional_path()) return 1;
 	if (!errors()) return 1;
+	if (!normalize_scan_path()) return 1;
 	return 0;
 }

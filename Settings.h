@@ -61,6 +61,8 @@ struct CCurrentSettings {
 	int mapmode;			// Treemap size mode (SIZEMODE_*, 0-4)
 	int showunscanned;		// Show the |unscanned space block
 
+	int shell_menu;			// Add "Open in SpaceMongerAI" to Explorer context menus
+
 	char lang[4];			// Language, by two-letter code
 
 	// Sidebar Favorites and Recent lists ('|' delimited, newest first; see
@@ -90,6 +92,7 @@ inline void CCurrentSettings::Reset(void)
 	infotip_delay = 250;
 	mapmode = 0;
 	showunscanned = 1;
+	shell_menu = 0;
 	rect.left = rect.right = rect.top = rect.bottom = CW_USEDEFAULT;
 	showcmd = SW_SHOWNORMAL;
 	save_pos = 0;
@@ -133,6 +136,7 @@ inline int SM_ValidateSettings(CCurrentSettings *s, int scrnwidth, int scrnheigh
 
 	if (s->mapmode < 0 || s->mapmode > 4) { s->mapmode = 0; corrections++; }
 	s->showunscanned = !!s->showunscanned;
+	s->shell_menu = !!s->shell_menu;
 
 	if (s->bias < -20) { s->bias = -20; corrections++; }
 	if (s->bias > 20) { s->bias = 20; corrections++; }
@@ -248,6 +252,7 @@ inline int SM_LoadSettingsIni(CCurrentSettings *s, const wchar_t *file)
 
 	SM_IniReadInt(L"mapmode", file, &valuesRead, &s->mapmode);
 	SM_IniReadInt(L"showunscanned", file, &valuesRead, &s->showunscanned);
+	SM_IniReadInt(L"shell_menu", file, &valuesRead, &s->shell_menu);
 
 	GetPrivateProfileStringW(SM_INI_SECTION, L"favorites", L"", s->favorites,
 		SM_PATHLIST_BUFSIZE, file);
@@ -290,6 +295,7 @@ inline void SM_SaveSettingsIni(const CCurrentSettings *s, const wchar_t *file)
 
 	SM_IniWriteInt(L"mapmode", s->mapmode, file);
 	SM_IniWriteInt(L"showunscanned", s->showunscanned, file);
+	SM_IniWriteInt(L"shell_menu", s->shell_menu, file);
 	WritePrivateProfileStringW(SM_INI_SECTION, L"favorites", s->favorites, file);
 	WritePrivateProfileStringW(SM_INI_SECTION, L"recent", s->recent, file);
 }

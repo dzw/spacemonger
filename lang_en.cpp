@@ -120,6 +120,8 @@ Lang LangUs = {
 	L"The scan of \"%s\" could not be completed (Windows error %lu).",
 	L"Delete Permanently\tCtrl+Del",
 	L"Location",
+	L"Open in SpaceMongerAI",
+	L"Add \"Open in SpaceMongerAI\" to Explorer menus",
 };
 
 static const wchar_t *ukcolornames[] = {
@@ -213,5 +215,7 @@ Lang LangUk = {
 	L"The scan of \"%s\" could not be completed (Windows error %lu).",
 	L"Delete Permanently\tCtrl+Del",
 	L"Location",
+	L"Open in SpaceMongerAI",
+	L"Add \"Open in SpaceMongerAI\" to Explorer menus",
 };
 

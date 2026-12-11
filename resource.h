@@ -78,6 +78,7 @@
 #define IDC_SCAN_DETAILS_SUMMARY        1049
 #define IDC_SCAN_DETAILS_LIST           1050
 #define IDC_SCAN_DETAILS_COPY           1051
+#define IDC_SHELL_MENU                  1052
 #define ID_FILE_REFRESH                 40002
 #define ID_VIEW_FREE                    40003
 #define ID_VIEW_ZOOM_IN                 40004
@@ -111,7 +112,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        125
 #define _APS_NEXT_COMMAND_VALUE         40036
-#define _APS_NEXT_CONTROL_VALUE         1052
+#define _APS_NEXT_CONTROL_VALUE         1053
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

@@ -57,6 +57,8 @@ struct Lang {
 	const wchar_t *drive_not_ready_format, *scan_failed_path_format;
 	const wchar_t *deleteperm;
 	const wchar_t *location;
+	const wchar_t *open_in_spacemonger_ai;
+	const wchar_t *explorer_menu_option;
 };
 
 struct LangEntry {

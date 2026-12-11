@@ -109,4 +109,6 @@ Lang LangFr = {
 	L"L'analyse de «%s» n'a pas pu aboutir (erreur Windows %lu).",
 	L"Supprimer définitivement\tCtrl+Suppr",
 	L"Emplacement",
+	L"Ouvrir dans SpaceMongerAI",
+	L"Ajouter «Ouvrir dans SpaceMongerAI» aux menus de l'Explorateur",
 };

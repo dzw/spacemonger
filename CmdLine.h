@@ -74,4 +74,23 @@ inline void SM_ParseCommandLine(int argc, const wchar_t **argv, SM_CommandLine *
 	}
 }
 
+// Shell-verb invocations quote %%1, so a path ending in a backslash (a drive
+// root such as "C:\") arrives with the backslash escaping the closing quote:
+// CommandLineToArgvW yields `C:"` and the scan never starts.  Windows file
+// names cannot contain a quote, so a trailing quote is always that artifact.
+// A bare drive spec ("C:") is also expanded, since GetFileAttributesW treats
+// it as relative to that drive's current directory.
+inline void SM_NormalizeScanPath(wchar_t *path)
+{
+	int len = (int)wcslen(path);
+
+	if (len > 0 && path[len - 1] == L'"')
+		path[--len] = 0;
+	if (len == 2 && path[1] == L':' &&
+		((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z'))) {
+		path[2] = L'\\';
+		path[3] = 0;
+	}
+}
+
 #endif
